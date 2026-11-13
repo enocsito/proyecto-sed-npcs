@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+backups/
+respaldo-antes-postgresql-*/
+.hallmark/
+*.dump
+*.backup
+*.bak
