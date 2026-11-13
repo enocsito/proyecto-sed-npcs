@@ -1,0 +1,14 @@
+[
+  {
+    "category": "Almacenamiento",
+    "name": "Samsung 990 Pro",
+    "match": {"capacity": "2000"},
+    "icecat": {"brand": "Samsung", "mpn": "MZ-V9P2T0BW"}
+  },
+  {
+    "category": "Almacenamiento",
+    "name": "Crucial P3 Plus",
+    "match": {"capacity": "1000"},
+    "icecat": {"brand": "Crucial", "mpn": "CT1000P3PSSD8"}
+  }
+]
