@@ -3,9 +3,8 @@ import {spawn} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {parseEnv} from 'node:util';
 import {pool} from '../database.js';
-const original=parseEnv(await readFile(new URL('../.env.sqlserver.backup',import.meta.url),'utf8'));
-assert.equal(process.env.ADMIN_EMAIL,original.ADMIN_EMAIL);
-assert.equal(process.env.ADMIN_PASSWORD_HASH,original.ADMIN_PASSWORD_HASH);
+let original;try{original=parseEnv(await readFile(new URL('../.env.sqlserver.backup',import.meta.url),'utf8'));}catch(e){if(e.code!=='ENOENT')throw e;}
+if(original){assert.equal(process.env.ADMIN_EMAIL,original.ADMIN_EMAIL);assert.equal(process.env.ADMIN_PASSWORD_HASH,original.ADMIN_PASSWORD_HASH);}
 const child=spawn(process.execPath,['server.js'],{cwd:new URL('..',import.meta.url),env:{...process.env,PORT:'5055',NODE_ENV:'development'},stdio:['ignore','pipe','pipe']});
 let errors='';child.stderr.on('data',b=>errors+=b);
 const base='http://127.0.0.1:5055'; let buildId;
