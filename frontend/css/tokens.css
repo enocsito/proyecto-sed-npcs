@@ -1,0 +1,52 @@
+:root {
+    color-scheme: dark;
+    --color-paper: #0e1622;
+    --color-paper-2: #162131;
+    --color-paper-3: #1d2b3d;
+    --color-chrome: #0b121d;
+    --color-field: #101a28;
+    --color-hero: #080e19;
+    --color-hero-mask: #0d1926;
+    --color-image-paper: #eaf0f7;
+    --color-ink: #f0f5fc;
+    --color-muted: #b4c3d6;
+    --color-rule: #34465c;
+    --color-input-rule: #63768e;
+    --color-accent: #a1d0ff;
+    --color-accent-ink: #102135;
+    --color-accent-hover: #bddfff;
+    --color-focus: #9ed2ff;
+    --color-error: #ffc2b9;
+    --color-error-paper: #3c242b;
+
+    --font-display: "Bahnschrift", "Trebuchet MS", sans-serif;
+    --font-body: system-ui, sans-serif;
+    --text-xs: .8125rem;
+    --text-sm: .9rem;
+    --text-md: 1rem;
+    --text-lg: 1.2rem;
+    --text-xl: 1.45rem;
+    --text-3xl: 2.2rem;
+    --text-display: clamp(3rem, 7vw, 6.5rem);
+    --text-section: clamp(1.8rem, 4vw, 3.2rem);
+    --text-page: clamp(1.8rem, 4vw, 3.6rem);
+    --text-title: 1.125rem;
+    --text-lead: 1.125rem;
+    --tracking-display: -.035em;
+
+    --space-2xs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 40px;
+    --space-2xl: 64px;
+    --space-3xl: 96px;
+    --container: 1320px;
+    --gutter: clamp(16px, 4vw, 48px);
+    --gap-columns: clamp(16px, 2.2vw, 32px);
+    --radius-card: 10px;
+    --z-dropdown: 100;
+    --z-sticky-nav: 300;
+}
+
