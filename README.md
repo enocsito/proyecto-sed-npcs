@@ -15,7 +15,7 @@ La factura es un comprobante académico. Conserva el nombre, la tienda, el preci
 
 Requisitos: Node 22.15 o posterior, npm y Docker con Compose. Ejecuta desde `backend`.
 
-1. En una instalación nueva, copia `.env.example` a `.env`. Define una contraseña local para PostgreSQL e iguala `DB_PASSWORD` y `POSTGRES_PASSWORD`. Define `SESSION_SECRET` y conserva `.env` fuera de Git.
+1. En una instalación nueva, copia `.env.example` a `.env`. Define contraseñas distintas para el administrador de PostgreSQL (`POSTGRES_PASSWORD`) y para el rol de la aplicación (`DB_PASSWORD`). Define `SESSION_SECRET` y conserva `.env` fuera de Git.
 2. Instala las dependencias e inicia PostgreSQL.
 
    ```powershell
@@ -31,7 +31,7 @@ Express usa `127.0.0.1:5000` por defecto. Compose publica PostgreSQL en `0.0.0.0
 ### Cuentas y compra de prueba
 
 - Comprador local: `comprador.prueba@npcs.test` / `CompraNPCs!2026`.
-- Vendedor local: `vendedor.prueba@npcs.test` / `per`.
+- Vendedor local: `vendedor.prueba@npcs.test` / `VentaNPCs!2026`.
 - Administrador: el correo y el hash bcrypt se toman de `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH` en `.env`. Usa la contraseña asociada al hash. Guarda el hash entre comillas simples para que Compose trate sus signos de dólar como texto.
 
 El CSV original aporta 500 procesadores y 257 precios. Los 243 registros sin precio quedan como borradores y pueden publicarse desde el administrador asignando vendedor, precio y existencias. Cada producto publicado tiene un solo inventario en nPCs. El PoC usa precios de referencia y carga 10 unidades ficticias por cada pieza importada con precio. La migración conserva las cantidades ya registradas, incluidas las piezas agotadas.
@@ -120,7 +120,7 @@ Detección y explotación:
 
    En las tarjetas se ve el usuario como nombre, el hash bcrypt como descripción y el correo como categoría. También se puede cambiar `Cliente` por `Tienda`.
 
-- **Impacto:** lectura de cualquier tabla accesible por el usuario `npcs` (cuentas, correos, hashes, facturas y datos personales). Los hashes son bcrypt, pero quedan expuestos a cracking offline.
+- **Impacto:** lectura de cualquier tabla accesible por el rol de aplicación (`DB_USER`, sin privilegios de superusuario sobre PostgreSQL): cuentas, correos, hashes, facturas y datos personales. Los hashes son bcrypt, pero quedan expuestos a cracking offline.
 - **Alcance controlado:** la consulta usa el protocolo extendido de PostgreSQL mediante el marcador `$1`. La inyección permite `UNION` y lectura, pero los payloads que intentan apilar instrucciones con `;` (por ejemplo `DROP` o `INSERT`) son rechazados. Así se protege la demo de daños accidentales.
 - **Mitigación:** parametrizar el término y no concatenarlo:
 
@@ -171,11 +171,11 @@ SELECT usuario, correo_electronico, contrasena FROM cliente;
 | SQLi fuera de `/search` | Consultas parametrizadas con `$1`/`@nombre`; nombres de tabla desde listas internas |
 | XSS | `escapeHtml` en toda salida dinámica, CSP estricta y `X-Content-Type-Options: nosniff` |
 | CSRF | Token `_csrf` validado en todos los `POST` |
-| Fuerza bruta | Límite de 8 intentos fallidos por IP+correo cada 15 minutos; mensaje genérico |
+| Fuerza bruta | Límite de 8 intentos fallidos por IP+correo y límite por IP cada 15 minutos en login y registro con `trust proxy` para Nginx; mensaje genérico |
 | IDOR | Facturas filtradas por `id_cliente`; productos y ofertas validados por tienda propietaria |
 | RCE | Sin `eval`, `exec` ni `child_process` con datos del usuario |
 | Content-Type | `res.type('html')` y tipos correctos en archivos estáticos; `nosniff` activo |
-| Sesiones | bcrypt coste 12, rotación de ID al iniciar sesión, cookie `HttpOnly` y `SameSite=Lax` |
+| Sesiones | bcrypt coste 12, rotación de ID al iniciar sesión, revocación al editar o desactivar cuentas, cookie firmada con `SESSION_SECRET` (`HttpOnly`, `SameSite=Lax`) y limpieza de sesiones expiradas |
 | Errores | Mensajes genéricos; el detalle SQL solo se escribe en la consola del servidor |
 | Directorios | `express.static` solo publica `frontend/assets`, `frontend/css` y `frontend/js` |
 
