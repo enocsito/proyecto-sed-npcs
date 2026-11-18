@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import {randomUUID} from 'node:crypto';
 import {pool} from './database.js';
 
-const positiveId = value => (typeof value === 'string' || typeof value === 'number')
+export const positiveId = value => (typeof value === 'string' || typeof value === 'number')
     && /^[1-9]\d*$/.test(String(value)) && Number(value) <= 2147483647;
 const categoryQuery = id => positiveId(id) ? `?categoria=${id}` : '';
 
@@ -11,12 +11,18 @@ export function purchaseQuery(store, product) {
 }
 
 export function registerCommerce(app, helpers) {
-    const {requireRole, render, content, notice, csrf, escapeHtml: escape, euro, revokeAccountSessions} = helpers;
+    const {requireRole, render, content, notice, csrf, escapeHtml: escape, euro, revokeAccountSessions, adminEmails = new Set()} = helpers;
     const buyer = requireRole('cliente');
     const seller = requireRole('tienda');
     const administrator = requireRole('admin');
     const userTables = new Map([['cliente', 'cliente'], ['tienda', 'tienda']]);
     const urlIsValid = value => !value || /^https?:\/\//i.test(value) && URL.canParse(value);
+    const imageUrlIsValid = value => {
+        if (!value) return true;
+        if (!URL.canParse(value)) return false;
+        const parsed = new URL(value);
+        return parsed.protocol === 'https:' || (parsed.protocol === 'http:' && parsed.hostname === 'cdna.pcpartpicker.com');
+    };
     const wrapTable = table => `<div class="table-scroll" tabindex="0" aria-label="Tabla desplazable">
         <p class="scroll-hint">Desliza para ver todas las columnas.</p>${table}</div>`;
     const back = (href, label = 'Volver al panel') => `<a class="text-link" href="${href}">${label}</a>`;
@@ -229,6 +235,11 @@ export function registerCommerce(app, helpers) {
     }
 
     function productData(body, storeId) {
+        for (const field of ['nombre', 'descripcion', 'url_imagen', 'url', 'precio', 'stock']) {
+            if (body[field] !== undefined && typeof body[field] !== 'string') {
+                throw invalid('Formato de datos inválido.');
+            }
+        }
         const name = String(body.nombre || '').trim();
         const description = String(body.descripcion || '').trim();
         const image = String(body.url_imagen || '').trim();
@@ -236,12 +247,13 @@ export function registerCommerce(app, helpers) {
         const price = String(body.precio || '');
         const stock = String(body.stock ?? '').trim();
         if (!name || name.length > 250 || description.length > 2000 || image.length > 2000 || url.length > 2000 || !positiveId(body.id_categoria)) throw invalid('Completa nombre y categoría con datos válidos.');
-        if (!urlIsValid(image) || !urlIsValid(url)) throw invalid('Las direcciones deben usar http o https.');
+        if (!imageUrlIsValid(image)) throw invalid('La imagen del producto debe usar https.');
+        if (!urlIsValid(url)) throw invalid('Las direcciones deben usar http o https.');
         const details = [name, description, Number(body.id_categoria), image, url];
         if (!storeId) return {details, offer: null};
         if (!positiveId(storeId)) throw invalid('Selecciona un vendedor válido.');
         if (!/^\d+(?:\.\d{1,2})?$/.test(price) || Number(price) <= 0 || Number(price) > 9999999) throw invalid('El precio debe ser positivo y tener hasta dos decimales.');
-        if (stock && (!/^\d+$/.test(stock) || Number(stock) > 2147483647)) throw invalid('Las existencias deben ser un entero positivo o cero.');
+        if (!/^\d+$/.test(stock) || Number(stock) > 2147483647) throw invalid('Las existencias deben ser un entero positivo o cero.');
         return {details, offer: [Number(storeId), price, Number(stock)]};
     }
 
@@ -338,7 +350,7 @@ export function registerCommerce(app, helpers) {
                         throw invalid('Este producto no está asignado a tu cuenta.', 403);
                     }
                     const original = req.body.inventario_original;
-                    if (original !== undefined && original !== `${inventory?.id_tienda ?? ''}:${inventory?.stock ?? ''}`) {
+                    if (typeof original !== 'string' || original !== `${inventory?.id_tienda ?? ''}:${inventory?.stock ?? ''}`) {
                         throw invalid('El inventario cambió. Vuelve a abrir el producto antes de editarlo.', 409);
                     }
                     await client.query('UPDATE producto SET nombre=$1,descripcion=$2,id_categoria=$3,url_imagen=$4,url=$5 WHERE id=$6', [...details, req.params.id]);
@@ -448,12 +460,20 @@ export function registerCommerce(app, helpers) {
             if (!table || editing && !positiveId(req.params.id)) throw invalid('Usuario no encontrado.', 404);
             const body = req.body;
             const fields = ['nombres', 'apellidos', 'usuario', 'correo_electronico'];
-            if (fields.some(name => !String(body[name] || '').trim() || String(body[name]).trim().length > 250)) throw invalid('Completa los datos del usuario con un máximo de 250 caracteres por campo.');
-            if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(body.correo_electronico)) throw invalid('Escribe un correo electrónico válido.');
-            const password = String(body.password || '');
-            if ((!editing || password) && (password.length < 8 || Buffer.byteLength(password) > 72)) throw invalid('La contraseña debe tener al menos 8 caracteres y ocupar hasta 72 bytes.');
+            if (fields.some(name => typeof body[name] !== 'string' || !body[name].trim() || body[name].trim().length > 250)) throw invalid('Completa los datos del usuario con un máximo de 250 caracteres por campo.');
+            const email = body.correo_electronico.trim();
+            if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw invalid('Escribe un correo electrónico válido.');
+            const normalizedEmail = email.toLowerCase();
+            if (body.password !== undefined && typeof body.password !== 'string') throw invalid('Contraseña inválida.');
+            const password = body.password ?? '';
+            if ((!editing || password) && (!password.trim() || password.length < 8 || Buffer.byteLength(password) > 72)) throw invalid('La contraseña debe tener al menos 8 caracteres y ocupar hasta 72 bytes.');
+            const otherTable = table === 'cliente' ? 'tienda' : 'cliente';
+            if (adminEmails.has(normalizedEmail)
+                || (await pool.query(`SELECT 1 FROM ${otherTable} WHERE lower(correo_electronico)=lower($1) LIMIT 1`, [normalizedEmail])).rows.length) {
+                throw invalid('El usuario o correo ya está registrado. Elige otro valor.', 409);
+            }
             const names = [...fields];
-            const values = fields.map(name => String(body[name]).trim());
+            const values = fields.map(name => body[name].trim());
             if (table === 'tienda' && !editing) {
                 names.push('nombre_tienda', 'url_tienda');
                 values.push('nPCs', '');
@@ -463,6 +483,7 @@ export function registerCommerce(app, helpers) {
                 values.push(Number(req.params.id));
                 const result = await pool.query(`UPDATE ${table} SET ${names.map((name, index) => `${name}=$${index + 1}`).join(',')} WHERE id=$${values.length} RETURNING id`, values);
                 if (!result.rows.length) throw invalid('Usuario no encontrado.', 404);
+                revokeAccountSessions(req.params.role, result.rows[0].id);
             } else {
                 await pool.query(`INSERT INTO ${table} (${names.join(',')}) VALUES (${values.map((_, index) => `$${index + 1}`).join(',')})`, values);
             }
