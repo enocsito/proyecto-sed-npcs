@@ -191,6 +191,7 @@ try {
     const sellerSession = client('198.51.100.5');
     await sellerSession.request('/signin');
     assert.equal((await sellerSession.request('/signin', {email: sellerData.correo_electronico, password})).status, 302);
+    assert.equal((await sellerSession.request('/panel/vendedor')).status, 200);
     assert.equal((await sellerSession.request('/panel/vendedor/precio', {productId: '2147483648', precio: '10.00'})).status, 400);
 
     console.log('PASS: trust proxy, rate limit por IP/cuenta/registro, firma de sesión, CSRF multibyte, revocación al editar, colisión entre tablas, límites int32 y rol no superusuario.');
