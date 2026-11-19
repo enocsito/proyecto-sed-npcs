@@ -1,7 +1,8 @@
 import {readFile} from 'node:fs/promises';
 import {parse} from 'csv-parse/sync';
 import bcrypt from 'bcrypt';
-import {pool} from '../database.js';
+import {adminPool, ensureAppRole} from '../database.js';
+const pool = adminPool();
 const rows = parse(await readFile(new URL('../cpu_csv.csv', import.meta.url)), {columns:true, skip_empty_lines:true, bom:true});
 const client = await pool.connect();
 try {
@@ -34,6 +35,7 @@ try {
     const result = await client.query('INSERT INTO producto(nombre,id_categoria,url_imagen,url,core_count,core_clock,boost_clock,microarchitecture,tdp,graphics,csv_source,csv_row,csv_data) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id', [r.name,category,r.image||null,r.amazon_link||null,numeric(r.core_count),numeric(r.core_clock),numeric(r.boost_clock),r.microarchitecture||null,numeric(r.tdp),r.graphics||null,'cpu_csv.csv',index+2,r]);
     if(price !== null) { await client.query('INSERT INTO tiendaxproducto(id_tienda,id_producto,precio_de_tienda,stock) VALUES($1,$2,$3,10)',[store,result.rows[0].id,price]); prices++; } else missing++;
   }
+  await ensureAppRole(client);
   await client.query('COMMIT');
   console.log(JSON.stringify({imported:rows.length,priced:prices,withoutPrice:missing,accounts:2}));
 } catch(e) { await client.query('ROLLBACK'); console.error(e.message); process.exitCode=1; }

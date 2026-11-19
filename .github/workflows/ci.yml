@@ -49,8 +49,8 @@ jobs:
           DB_HOST=localhost
           DB_PORT=5432
           DB_NAME=npcs
-          DB_USER=npcs
-          DB_PASSWORD=npcs_ci
+          DB_USER=npcs_app
+          DB_PASSWORD=npcs_app_ci
           POSTGRES_DB=npcs
           POSTGRES_USER=npcs
           POSTGRES_PASSWORD=npcs_ci
@@ -74,6 +74,10 @@ jobs:
       - name: Pruebas de comercio
         working-directory: backend
         run: npm run test:commerce
+
+      - name: Pruebas de seguridad
+        working-directory: backend
+        run: npm run test:security
 
       - name: Auditoría de dependencias
         working-directory: backend

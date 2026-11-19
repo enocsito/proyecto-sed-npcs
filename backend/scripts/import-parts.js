@@ -3,7 +3,9 @@ import {readFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
 import {parse} from 'csv-parse/sync';
 import {catalogFiles} from '../catalog-data.js';
-import {pool} from '../database.js';
+import {adminPool, ensureAppRole} from '../database.js';
+
+const pool = adminPool();
 
 const dataset = new URL('../data/pc-part-dataset/', import.meta.url);
 const referenceSeller = 'vendedor.prueba@npcs.test';
@@ -64,6 +66,7 @@ async function main() {
             }
             summary.push(`${category}: ${added} nuevos, ${parts.length - added} ya importados`);
         }
+        await ensureAppRole(client);
         await client.query('COMMIT');
         for (const line of summary) console.log(line);
     } catch (error) {

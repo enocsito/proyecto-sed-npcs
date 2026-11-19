@@ -144,7 +144,7 @@ try {
     assert.match((await guest(adminSearch)).html, /7 unidades en stock/);
     const adminEdit = `${productsBase}/${adminProduct.id}/editar`;
     assert.equal((await admin(adminEdit)).status, 200);
-    assert.equal((await admin(adminEdit, {...adminProduct, descripcion: 'Ficha editada', stock: '9'})).location, productsBase + secondFilter);
+    assert.equal((await admin(adminEdit, {...adminProduct, descripcion: 'Ficha editada', stock: '9', inventario_original: `${sellerFixture.id}:7`})).location, productsBase + secondFilter);
     assert.equal((await pool.query('SELECT descripcion FROM producto WHERE id=$1', [adminProduct.id])).rows[0].descripcion, 'Ficha editada');
     assert.match((await guest(adminSearch)).html, /9 unidades en stock/);
     const withdraw = `${productsBase}/${adminProduct.id}/retirar`;
@@ -173,7 +173,8 @@ try {
     assert.equal((await seller2(editProduct)).status, 404);
     assert.equal((await seller2(editProduct, product)).status, 403);
     assert.equal((await seller(editProduct)).status, 200);
-    assert.equal((await seller(editProduct, {...product, precio: '14.95'})).status, 302);
+    assert.equal((await seller(editProduct, {...product, precio: '14.95'})).status, 409);
+    assert.equal((await seller(editProduct, {...product, precio: '14.95', inventario_original: `${sellerFixture.id}:3`})).status, 302);
 
     const selection = `?tienda=${sellerFixture.id}&producto=${product.id}`;
     const directCheckout = `/comprar${selection}`;
@@ -217,9 +218,9 @@ try {
     assert.equal((await pool.query('SELECT stock FROM tiendaxproducto WHERE id_producto=$1', [product.id])).rows[0].stock, 1);
     assert.match((await loser('/facturas')).html, /Todavía no has generado facturas/);
 
-    assert.equal((await seller(editProduct, {...product, precio: '49.00', stock: '1'})).status, 302);
+    assert.equal((await seller(editProduct, {...product, precio: '49.00', stock: '1', inventario_original: `${sellerFixture.id}:1`})).status, 302);
     assert.match((await winner(invoice)).html, /\$29\.90/);
-    assert.equal((await seller(editProduct, {...product, precio: '49.00', stock: '0'})).status, 302);
+    assert.equal((await seller(editProduct, {...product, precio: '49.00', stock: '0', inventario_original: `${sellerFixture.id}:1`})).status, 302);
     const soldOut = await buyer(`/search?q=${encodeURIComponent(product.nombre)}`);
     assert.match(soldOut.html, /Agotado/);
     assert.match(soldOut.html, /disabled>Comprar/);
