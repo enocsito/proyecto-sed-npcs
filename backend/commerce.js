@@ -400,7 +400,11 @@ export function registerCommerce(app, helpers) {
     async function userForm(req, res, role, user = null) {
         const row = user || {};
         const base = '/panel/administrador/usuarios';
-        render(req, res, user ? 'Editar usuario' : 'Crear usuario', content(`${back(base, 'Volver a usuarios')}<form class="form-card" method="post" action="${user ? `${base}/${role}/${row.id}/editar` : `${base}/${role}/nuevo`}"><h1>${user ? 'Editar' : 'Crear'} ${role === 'cliente' ? 'comprador' : 'vendedor'}</h1>${csrf(req)}${input('Nombres', 'nombres', row.nombres, 'text', 'required maxlength="250"')}${input('Apellidos', 'apellidos', row.apellidos, 'text', 'required maxlength="250"')}${input('Usuario', 'usuario', row.usuario, 'text', 'required maxlength="250"')}${input('Correo electrónico', 'correo_electronico', row.correo_electronico, 'email', 'required maxlength="250"')}${input(user ? 'Nueva contraseña (vacío para conservarla)' : 'Contraseña', 'password', '', 'password', `${user ? '' : 'required'} minlength="8" maxlength="128" autocomplete="new-password"`)}<button class="btn-offer">Guardar usuario</button></form>`));
+        const roleField = user ? `<label for="rol">Rol</label><select id="rol" name="rol">
+            <option value="cliente"${role === 'cliente' ? ' selected' : ''}>Comprador</option>
+            <option value="tienda"${role === 'tienda' ? ' selected' : ''}>Vendedor</option>
+        </select>` : '';
+        render(req, res, user ? 'Editar usuario' : 'Crear usuario', content(`${back(base, 'Volver a usuarios')}<form class="form-card" method="post" action="${user ? `${base}/${role}/${row.id}/editar` : `${base}/${role}/nuevo`}"><h1>${user ? 'Editar' : 'Crear'} ${role === 'cliente' ? 'comprador' : 'vendedor'}</h1>${csrf(req)}${roleField}${input('Nombres', 'nombres', row.nombres, 'text', 'required maxlength="250"')}${input('Apellidos', 'apellidos', row.apellidos, 'text', 'required maxlength="250"')}${input('Usuario', 'usuario', row.usuario, 'text', 'required maxlength="250"')}${input('Correo electrónico', 'correo_electronico', row.correo_electronico, 'email', 'required maxlength="250"')}${input(user ? 'Nueva contraseña (vacío para conservarla)' : 'Contraseña', 'password', '', 'password', `${user ? '' : 'required'} minlength="8" maxlength="128" autocomplete="new-password"`)}<button class="btn-offer">Guardar usuario</button></form>`));
     }
 
     const userBase = '/panel/administrador/usuarios';
@@ -454,11 +458,21 @@ export function registerCommerce(app, helpers) {
         } catch (error) { failed(req, res, error); }
     });
 
+    async function hasUserHistory(client, role, userId) {
+        const checks = role === 'cliente'
+            ? 'SELECT EXISTS(SELECT 1 FROM factura WHERE id_cliente=$1) OR EXISTS(SELECT 1 FROM build WHERE id_cliente=$1) AS used'
+            : 'SELECT EXISTS(SELECT 1 FROM tiendaxproducto WHERE id_tienda=$1) OR EXISTS(SELECT 1 FROM factura_detalle WHERE id_tienda=$1) AS used';
+        return (await client.query(checks, [userId])).rows[0].used;
+    }
+
     async function saveUser(req, res, editing) {
         try {
             const table = userTables.get(req.params.role);
             if (!table || editing && !positiveId(req.params.id)) throw invalid('Usuario no encontrado.', 404);
             const body = req.body;
+            const targetRole = editing && body.rol !== undefined ? body.rol : req.params.role;
+            if (typeof targetRole !== 'string' || !userTables.has(targetRole)) throw invalid('Selecciona un rol válido.');
+            const targetTable = userTables.get(targetRole);
             const fields = ['nombres', 'apellidos', 'usuario', 'correo_electronico'];
             if (fields.some(name => typeof body[name] !== 'string' || !body[name].trim() || body[name].trim().length > 250)) throw invalid('Completa los datos del usuario con un máximo de 250 caracteres por campo.');
             const email = body.correo_electronico.trim();
@@ -474,17 +488,39 @@ export function registerCommerce(app, helpers) {
             }
             const names = [...fields];
             const values = fields.map(name => body[name].trim());
-            if (table === 'tienda' && !editing) {
-                names.push('nombre_tienda', 'url_tienda');
-                values.push('nPCs', '');
-            }
-            if (password) { names.push('contrasena'); values.push(await bcrypt.hash(password, 12)); }
-            if (editing) {
+            const hashedPassword = password ? await bcrypt.hash(password, 12) : '';
+            if (editing && targetTable !== table) {
+                const userId = Number(req.params.id);
+                await inTransaction(async client => {
+                    const source = (await client.query(`SELECT id,contrasena,activo FROM ${table} WHERE id=$1 FOR UPDATE`, [userId])).rows[0];
+                    if (!source) throw invalid('Usuario no encontrado.', 404);
+                    const duplicate = await client.query(`SELECT 1 FROM ${table} WHERE lower(correo_electronico)=lower($1) AND id<>$2 LIMIT 1`, [normalizedEmail, userId]);
+                    if (duplicate.rows.length) throw invalid('El usuario o correo ya está registrado. Elige otro valor.', 409);
+                    if (await hasUserHistory(client, req.params.role, userId)) {
+                        throw invalid('No se puede cambiar el rol de una cuenta con productos, configuraciones o facturas asociados.', 409);
+                    }
+                    const insertNames = [...names, 'contrasena', 'activo'];
+                    const insertValues = [...values, hashedPassword || source.contrasena, source.activo];
+                    if (targetTable === 'tienda') {
+                        insertNames.push('nombre_tienda', 'url_tienda');
+                        insertValues.push('nPCs', '');
+                    }
+                    await client.query(`DELETE FROM ${table} WHERE id=$1`, [userId]);
+                    await client.query(`INSERT INTO ${targetTable} (${insertNames.join(',')}) VALUES (${insertValues.map((_, index) => `$${index + 1}`).join(',')})`, insertValues);
+                });
+                revokeAccountSessions(req.params.role, userId);
+            } else if (editing) {
+                if (hashedPassword) { names.push('contrasena'); values.push(hashedPassword); }
                 values.push(Number(req.params.id));
                 const result = await pool.query(`UPDATE ${table} SET ${names.map((name, index) => `${name}=$${index + 1}`).join(',')} WHERE id=$${values.length} RETURNING id`, values);
                 if (!result.rows.length) throw invalid('Usuario no encontrado.', 404);
                 revokeAccountSessions(req.params.role, result.rows[0].id);
             } else {
+                if (table === 'tienda') {
+                    names.push('nombre_tienda', 'url_tienda');
+                    values.push('nPCs', '');
+                }
+                if (hashedPassword) { names.push('contrasena'); values.push(hashedPassword); }
                 await pool.query(`INSERT INTO ${table} (${names.join(',')}) VALUES (${values.map((_, index) => `$${index + 1}`).join(',')})`, values);
             }
             res.redirect(userBase);
