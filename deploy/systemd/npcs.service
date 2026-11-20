@@ -1,0 +1,18 @@
+[Unit]
+Description=nPCs - Servidor Express
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=simple
+User=npcs-web
+Group=npcs-web
+WorkingDirectory=/opt/npcs/backend
+ExecStart=/usr/bin/node --env-file-if-exists=.env server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
