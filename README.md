@@ -11,6 +11,12 @@ PoC local de una tienda de componentes para PC. Express genera HTML en español 
 
 La factura es un comprobante académico. Conserva el nombre, la tienda, el precio y la cantidad de cada línea, incluso si cambia la oferta. La compra actualiza las existencias en una transacción y evita duplicados si se reenvía el mismo formulario. Las cuentas con actividad asociada se conservan para proteger el historial.
 
+## Despliegue en Ubuntu Server (laboratorio)
+
+La PR 6 dispone de una [guía unificada de despliegue, endurecimiento HTTP y restauración de PostgreSQL](deploy/GUIA-DESPLIEGUE-UBUNTU.md). Describe la instalación de la aplicación en Ubuntu Server 26.04.1 con Nginx en puerto 80, Express mediante systemd y PostgreSQL 18 en Docker Compose, además de la restauración del respaldo de referencia, el escenario de inicialización nueva y las pruebas de reinicio y acceso por DHCP.
+
+Los archivos de configuración versionados son [`deploy/nginx/npcs-hardened-http.conf`](deploy/nginx/npcs-hardened-http.conf) y [`deploy/systemd/npcs.service`](deploy/systemd/npcs.service). Los secretos (`backend/.env`) y respaldos no se suben al repositorio. Esta instalación HTTP se limita a una red de laboratorio aislada y autorizada, con cuentas ficticias; no es apta para una red pública. La publicación deliberada de PostgreSQL en TCP 55432 solo se habilita en el segmento permitido.
+
 ## Ejecutar en local
 
 Requisitos: Node 22.15 o posterior, npm y Docker con Compose. Ejecuta desde `backend`.
