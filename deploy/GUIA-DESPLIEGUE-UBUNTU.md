@@ -109,6 +109,63 @@ Verificar que Git ignore el archivo sin revelar su contenido:
 cd /opt/npcs
 git check-ignore -v backend/.env
 ```
+# 2.1. Actualizar contraseñas en una base de datos existente
+
+### 2.1. Actualizar contraseñas en una base de datos existente
+
+Cuando PostgreSQL ya dispone de un volumen persistente, modificar las variables `DB_PASSWORD` y `POSTGRES_PASSWORD` en `.env` no actualiza automáticamente las contraseñas almacenadas en la base de datos.
+
+Para actualizar las credenciales sin eliminar los datos existentes:
+
+**2.1.1. Actualizar las contraseñas en `.env`**
+
+```bash
+sudo nano /opt/npcs/backend/.env
+```
+
+Los valores de `POSTGRES_PASSWORD` y `DB_PASSWORD` deben coincidir con los de sus respectivos roles en PostgreSQL.
+
+**2.1.2. Acceder a PostgreSQL**
+
+```bash
+cd /opt/npcs/backend
+
+sudo docker compose exec postgres sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+**2.1.3. Actualizar las contraseñas de los usuarios**
+
+Desde la consola `psql`:
+
+```sql
+\password npcs
+\password npcs_app
+```
+
+Cada comando solicitará la contraseña correspondiente. Se deben utilizar los mismos valores configurados en `.env`.
+
+**2.1.4. Reiniciar la aplicación**
+
+Salir de PostgreSQL mediante `\q` y ejecutar:
+
+```bash
+sudo systemctl restart npcs
+```
+
+**2.1.5. Verificar el funcionamiento**
+
+```bash
+sudo systemctl is-active npcs
+sudo docker compose ps
+sudo journalctl -u npcs -n 30 --no-pager
+```
+
+Comprobar finalmente que la aplicación pueda conectarse a PostgreSQL y permita iniciar sesión.
+
+Este procedimiento se aplica a instalaciones existentes. En instalaciones nuevas, las contraseñas deben configurarse antes de inicializar PostgreSQL y crear el usuario de aplicación.
+
+No es necesario eliminar el volumen de Docker ni restaurar nuevamente la base de datos para actualizar las contraseñas.
 
 ## 3. Iniciar PostgreSQL
 
