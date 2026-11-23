@@ -113,11 +113,30 @@ try {
     const sellerFixture = await createUser(admin, 'tienda', 'vendedor');
     const seller2Fixture = await createUser(admin, 'tienda', 'vendedor2');
     const editUser = `${usersBase}/cliente/${disposable.id}/editar`;
-    assert.match((await admin(editUser)).html, new RegExp(disposable.usuario));
+    const editPage = await admin(editUser);
+    assert.match(editPage.html, new RegExp(disposable.usuario));
+    assert.match(editPage.html, /<select id="rol" name="rol">/);
+    assert.equal((await admin(editUser, {...disposable, rol: 'admin', password: ''})).status, 400);
     assert.equal((await admin(editUser, {...disposable, nombres: 'Edición', password: ''})).status, 302);
     assert.equal((await pool.query('SELECT nombres FROM cliente WHERE id=$1', [disposable.id])).rows[0].nombres, 'Edición');
-    assert.equal((await admin(`${usersBase}/cliente/${disposable.id}/eliminar`, {})).status, 302);
-    assert.equal((await admin(editUser)).status, 404);
+    const oldBuyerSession = await login(disposable.correo_electronico);
+    assert.equal((await admin(editUser, {...disposable, nombres: 'Edición', rol: 'tienda', password: ''})).status, 302);
+    assert.equal((await oldBuyerSession('/panel/comprador')).status, 302);
+    assert.equal((await pool.query('SELECT id FROM cliente WHERE id=$1', [disposable.id])).rows.length, 0);
+    const promoted = (await pool.query('SELECT id FROM tienda WHERE correo_electronico=$1', [disposable.correo_electronico])).rows[0];
+    assert.ok(promoted);
+    createdUsers.tienda.push(promoted.id);
+    const promotedSellerSession = await login(disposable.correo_electronico);
+    assert.equal((await promotedSellerSession(sellerBase)).status, 200);
+    assert.equal((await promotedSellerSession('/panel/comprador')).status, 403);
+    assert.equal((await admin(`${usersBase}/tienda/${promoted.id}/editar`, {...disposable, rol: 'cliente', password: ''})).status, 302);
+    assert.equal((await promotedSellerSession(sellerBase)).status, 302);
+    const demoted = (await pool.query('SELECT id FROM cliente WHERE correo_electronico=$1', [disposable.correo_electronico])).rows[0];
+    assert.ok(demoted);
+    const demotedBuyerSession = await login(disposable.correo_electronico);
+    assert.equal((await demotedBuyerSession('/panel/comprador')).status, 200);
+    assert.equal((await admin(`${usersBase}/cliente/${demoted.id}/eliminar`, {})).status, 302);
+    assert.equal((await admin(`${usersBase}/cliente/${demoted.id}/editar`)).status, 404);
 
     const disposableSeller = await createUser(admin, 'tienda', 'vendedor-temporal');
     const sellerAccount = `${usersBase}/tienda/${disposableSeller.id}`;
@@ -240,6 +259,8 @@ try {
 
     const account = winnerIndex === 0 ? buyerFixture : buyer2Fixture;
     const buyerAccount = `${usersBase}/cliente/${account.id}`;
+    assert.equal((await admin(`${buyerAccount}/editar`, {...account, rol: 'tienda', password: ''})).status, 409);
+    assert.equal((await admin(`${usersBase}/tienda/${sellerFixture.id}/editar`, {...sellerFixture, rol: 'cliente', password: ''})).status, 409);
     assert.equal((await admin(`${buyerAccount}/eliminar`, {})).status, 409);
     assert.equal((await admin(`${buyerAccount}/acceso`, {activo: '0'})).status, 302);
     assert.equal((await winner(invoice)).location, '/signin');
