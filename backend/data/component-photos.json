@@ -1,0 +1,35 @@
+[
+  {
+    "category": "CPU",
+    "name": "AMD Ryzen 5 5600X",
+    "commons": "File:AMD Ryzen 5 5600X.jpg"
+  },
+  {
+    "category": "CPU",
+    "name": "AMD Ryzen 7 7800X3D",
+    "commons": "File:AMD@5nmCCD(6nmIOD)@Zen4@Raphael@Ryzen 7 7800X3D@100-000000910 BS 2312PGY 9LW3390030138 DSCx01.jpg"
+  },
+  {
+    "category": "Gabinetes",
+    "name": "Corsair 4000D Airflow",
+    "match": {"color": "Black", "psu": ""},
+    "commons": "File:Corsair 4000D Airflow mid-tower ATX case.tif"
+  },
+  {
+    "category": "CPU",
+    "name": "Intel Core 2 Duo E8400",
+    "commons": "File:Intel CPU Core 2 Duo E8400 Wolfdale top.jpg"
+  },
+  {
+    "category": "CPU",
+    "name": "Intel Celeron G3930",
+    "match": {"price": "36.99"},
+    "commons": "File:Intel CPU Celeron G3930 Kaby Lake perspective.jpg"
+  },
+  {
+    "category": "CPU",
+    "name": "Intel Celeron G3930",
+    "match": {"price": "37.99"},
+    "commons": "File:Intel CPU Celeron G3930 Kaby Lake perspective.jpg"
+  }
+]
