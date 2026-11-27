@@ -365,6 +365,243 @@ sudo ss -ltnp
 
 Respuestas esperadas: la portada responde normalmente (habitualmente `200`), el método PUT recibe `405` y la ruta oculta recibe `404`. `5000` solamente debe estar accesible desde loopback. Los límites de carga se evalúan con pruebas controladas autorizadas, sin saturar la VM ni otros equipos.
 
+### 6.1. Configurar y verificar el firewall UFW
+
+El servidor nPCs utiliza **UFW (Uncomplicated Firewall)** para controlar las conexiones entrantes y reducir la exposición de servicios innecesarios.
+
+El firewall se configura para permitir las conexiones HTTP hacia Nginx y restringir el acceso administrativo mediante SSH. La aplicación Express permanece accesible únicamente desde la interfaz local, mientras que PostgreSQL conserva su puerto publicado como parte de la vulnerabilidad intencional del laboratorio.
+
+#### 6.1.1. Instalación y políticas predeterminadas
+
+Instalar UFW si todavía no está disponible:
+
+```bash
+sudo apt update
+sudo apt install -y ufw
+```
+
+Configurar las políticas predeterminadas:
+
+```bash
+sudo ufw default deny incoming
+sudo ufw default allow outgoing
+```
+
+Estas reglas establecen que las conexiones entrantes se rechazan por defecto, mientras que las salientes están permitidas.
+
+#### 6.1.2. Permitir conexiones HTTP
+
+Nginx está configurado para recibir solicitudes HTTP mediante el puerto `80/TCP`.
+
+Se habilita el acceso con:
+
+```bash
+sudo ufw allow 80/tcp
+```
+
+Esta regla permite conexiones HTTP desde cualquier dirección que pueda alcanzar la máquina virtual.
+
+Se utiliza porque Ubuntu Server obtiene su dirección mediante DHCP y la subred puede cambiar al conectar la máquina virtual al laboratorio.
+
+**Consideración:** esta regla no restringe el acceso a una red específica. Por ello, la máquina virtual debe mantenerse exclusivamente en una red aislada y autorizada durante las pruebas. Si el docente proporciona una subred administrativa o de laboratorio, se puede reemplazar por una regla restringida a dicha subred.
+
+No se requiere habilitar el puerto `443`, ya que el despliegue utiliza exclusivamente HTTP.
+
+#### 6.1.3. Restringir conexiones SSH
+
+El servidor utiliza el usuario administrativo `ccruz`. El acceso SSH se limita a la dirección IP del equipo autorizado para administrar la máquina virtual.
+
+En la configuración comprobada inicialmente, el equipo administrativo utiliza `192.168.1.7`.
+
+```bash
+sudo ufw allow from 192.168.1.7 to any port 22 proto tcp
+```
+
+Esta regla permite el acceso SSH desde esa dirección, sin abrir el puerto 22 a todas las computadoras de la red.
+
+Debido a que las direcciones se asignan mediante DHCP, la dirección del equipo administrativo puede cambiar al utilizar otra red.
+
+Antes de conectarse mediante SSH desde el laboratorio:
+
+1. Consultar la dirección IPv4 del equipo administrativo.
+2. Actualizar la regla UFW con la dirección autorizada.
+3. Verificar que la nueva conexión SSH funciona.
+4. Eliminar la regla correspondiente a la dirección anterior, si ya no es necesaria.
+
+Para consultar y eliminar reglas:
+
+```bash
+sudo ufw status numbered
+sudo ufw delete NUMERO_DE_REGLA
+```
+
+La modificación de las reglas SSH debe realizarse preferentemente desde la consola de VirtualBox, para evitar perder el acceso remoto.
+
+El usuario `ccruz` es la cuenta administrativa interactiva del servidor. La aplicación Express utiliza el usuario de servicio restringido `npcs-web`, definido en `deploy/systemd/npcs.service`.
+
+#### 6.1.4. Servicios que no requieren una regla de acceso externo
+
+Los servicios utilizan los siguientes puertos:
+
+| Puerto | Servicio | Configuración |
+|---|---|---|
+| `80/TCP` | Nginx | Permitido mediante UFW |
+| `22/TCP` | SSH | Permitido desde la IP administrativa autorizada |
+| `5000/TCP` | Express | Escucha únicamente en `127.0.0.1` |
+| `55432/TCP` | PostgreSQL | Publicación intencional mediante Docker |
+| `443/TCP` | HTTPS | No utilizado |
+
+Express utiliza `HOST=127.0.0.1` y recibe las solicitudes externas a través del proxy inverso Nginx. No requiere una regla UFW para permitir conexiones externas al puerto `5000`.
+
+PostgreSQL utiliza Docker Compose y mantiene la siguiente publicación:
+
+```yaml
+ports:
+  - "55432:5432"
+```
+
+Esta exposición corresponde a la vulnerabilidad intencional a nivel de servidor del proyecto.
+
+**Advertencia:** Docker puede gestionar reglas de red que permiten acceder a puertos publicados sin pasar por las reglas normales de entrada de UFW. Por tanto, la política `deny incoming` no garantiza el bloqueo del puerto `55432`.
+
+La publicación de PostgreSQL solo debe mantenerse activa dentro del segmento aislado y autorizado del laboratorio. Para ensayos en redes no autorizadas, se debe restringir la publicación a `127.0.0.1:55432:5432`, como se explica en la sección 3 de esta guía.
+
+#### 6.1.5. Activación del firewall
+
+Después de configurar las reglas necesarias, habilitar UFW:
+
+```bash
+sudo ufw logging low
+sudo ufw enable
+```
+
+El nivel `low` permite registrar determinados eventos de firewall sin generar un volumen excesivo de registros.
+
+Comprobar la configuración:
+
+```bash
+sudo ufw status verbose
+```
+
+La configuración comprobada en la máquina virtual fue:
+
+```text
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To          Action       From
+--          ------       ----
+80/tcp      ALLOW IN     Anywhere
+22/tcp      ALLOW IN     192.168.1.7
+80/tcp (v6) ALLOW IN     Anywhere (v6)
+```
+
+La regla IPv6 para HTTP permite conexiones desde orígenes IPv6 que puedan alcanzar el servidor. Su necesidad debe evaluarse según la red del laboratorio.
+
+#### 6.1.6. Comprobaciones de funcionamiento
+
+Verificar que UFW esté activo:
+
+```bash
+sudo ufw status verbose
+```
+
+Verificar las reglas configuradas:
+
+```bash
+sudo ufw status numbered
+```
+
+Comprobar los servicios que están escuchando:
+
+```bash
+sudo ss -lntp
+```
+
+Desde un equipo Windows autorizado, comprobar el acceso a Nginx:
+
+```powershell
+Test-NetConnection IP_DEL_SERVIDOR -Port 80
+```
+
+El resultado esperado es:
+
+```text
+TcpTestSucceeded : True
+```
+
+Comprobar que Express no sea accesible directamente desde otro equipo:
+
+```powershell
+Test-NetConnection IP_DEL_SERVIDOR -Port 5000
+```
+
+El resultado esperado es:
+
+```text
+TcpTestSucceeded : False
+```
+
+Esta prueba verifica la restricción de escucha de Express y no constituye, por sí sola, una demostración de bloqueo por UFW.
+
+Para demostrar una conexión bloqueada específicamente por el firewall, intentar acceder por SSH desde un segundo equipo autorizado cuya IP no esté incluida en las reglas del puerto 22.
+
+Consultar los eventos registrados:
+
+```bash
+sudo journalctl -k --no-pager | grep 'UFW BLOCK'
+```
+
+Los eventos disponibles dependen del tráfico generado y del nivel de registro configurado.
+
+#### 6.1.7. Persistencia del firewall
+
+UFW debe conservar su configuración después de reiniciar Ubuntu Server.
+
+Comprobar que el servicio esté habilitado:
+
+```bash
+sudo systemctl is-enabled ufw
+```
+
+El resultado esperado es:
+
+```text
+enabled
+```
+
+Reiniciar el servidor desde la consola de VirtualBox:
+
+```bash
+sudo reboot
+```
+
+Después del reinicio, comprobar:
+
+```bash
+sudo ufw status verbose
+sudo systemctl is-active nginx
+sudo systemctl is-active npcs
+sudo docker compose -f /opt/npcs/backend/compose.yaml ps
+```
+
+Finalmente, verificar que la aplicación sigue siendo accesible desde un equipo autorizado y que las restricciones del firewall se mantienen.
+
+#### 6.1.8. Alcance de la protección
+
+La configuración de UFW complementa los mecanismos de endurecimiento de Nginx y systemd. En conjunto, permite:
+
+- Denegar conexiones entrantes no autorizadas por defecto.
+- Permitir el acceso HTTP a nPCs.
+- Restringir SSH al equipo administrativo autorizado.
+- Mantener Express fuera del acceso directo desde la red.
+- Registrar eventos de firewall para facilitar el diagnóstico.
+- Conservar las reglas durante los reinicios del servidor.
+
+Esta configuración no garantiza el aislamiento del puerto de PostgreSQL publicado por Docker. La vulnerabilidad deliberada debe mantenerse dentro de los límites de la red del laboratorio y no exponerse a Internet.
+
 ## 7. Red DHCP en VirtualBox y acceso desde Windows
 
 Para el ensayo universitario se utiliza **Adaptador puente (Bridged)** sobre la interfaz física que permita la red **aislada y autorizada** por el docente, y configuración DHCP en Ubuntu. No asignar una IP fija.
@@ -393,6 +630,8 @@ sudo systemctl is-enabled docker nginx npcs
 sudo docker compose -f /opt/npcs/backend/compose.yaml ps
 sudo systemctl status docker nginx npcs --no-pager
 sudo journalctl -u npcs -n 50 --no-pager
+sudo ufw status verbose
+sudo systemctl is-enabled ufw
 ```
 
 Reiniciar Ubuntu desde la consola controlada:
