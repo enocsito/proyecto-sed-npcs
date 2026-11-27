@@ -2,11 +2,11 @@
 
 **Seguridad en Entornos de Desarrollo · Laboratorio académico**
 
-Documento de instalación, infraestructura, operación y validación de seguridad. Fuentes principales: `README.md` de la revisión indicada, [guía de Ubuntu](deploy/GUIA-DESPLIEGUE-UBUNTU.md), código fuente y capturas de la VM. Las observaciones de la actualización de seguridad comunicadas por el equipo se identifican como resultados reportados, no como pruebas ejecutadas durante la elaboración de este documento. La configuración se basa en la rama `develop` (ZIP del commit `1a102e2f55e301087a3e59ca30aa33e11aad578b`) y en las capturas de VirtualBox, UFW, Nginx, Docker y Ubuntu entregadas por el equipo. Se distingue la configuración observada de los procedimientos propuestos o todavía no comprobados.
+Guía técnica de instalación, configuración, operación y validación de seguridad de nPCs.
 
-> Uso exclusivo en la VM y la red aislada autorizadas por el docente, con cuentas y datos ficticios. Este documento no acredita la ejecución de pruebas que aún no se han realizado.
+> **Alcance:** entorno de laboratorio aislado y autorizado, con cuentas y datos ficticios. No utilizar esta configuración en producción.
 
-PoC local de una tienda de componentes para PC. Express genera HTML en español y consulta PostgreSQL con el driver `pg`. La tienda muestra existencias por producto y genera facturas académicas. El configurador permite estimar el costo de una PC.
+Aplicación web de demostración de una tienda de componentes para PC. Express genera HTML en español y consulta PostgreSQL con el driver `pg`. La tienda muestra existencias por producto y genera facturas académicas. El configurador permite estimar el costo de una PC.
 
 | Rol | Flujo de demostración |
 | --- | --- |
@@ -21,35 +21,38 @@ La factura es un comprobante académico. Conserva el nombre, la tienda, el preci
 
 - [Requerimientos técnicos y herramientas](#requerimientos-técnicos)
 - [Ejecución local y cuentas de prueba](#ejecutar-en-local)
+- [Gestión del catálogo](#ampliar-el-catálogo-y-completar-fotos)
 - [Estructura del repositorio](#estructura-del-repositorio)
+- [Pruebas funcionales](#verificación)
 - [Infraestructura y despliegue](#infraestructura-y-despliegue-de-la-vm)
 - [Modelo de datos](#modelo-de-datos)
 - [Medidas de hardening](#medidas-de-hardening-y-límites)
 - [Vulnerabilidades y validación](#vulnerabilidades-intencionales-playbook-de-validación)
-- [Flujo de GitHub](#flujo-de-trabajo-en-github)
-- [Evidencias y entrega](#evidencias-recibidas)
+- [Flujo de trabajo en GitHub](#flujo-de-trabajo-en-github)
+- [Verificación operativa](#verificación-operativa)
+- [Consideraciones finales](#consideraciones-finales)
 
 ## Requerimientos técnicos
 
-| Herramienta o tecnología | Versión / uso | Estado |
-|---|---|---|
-| VirtualBox | Hipervisor de la VM | Confirmado por captura; versión no indicada |
-| Ubuntu Server | 26.04.1 LTS (resolute) | Confirmado |
-| Nginx | 1.28.3 (Ubuntu) | Confirmado por `nginx -v` |
-| Docker Engine | 29.10.0, build `fdd4b8e` | Confirmado por captura |
-| Docker Compose | Plugin para definir y operar PostgreSQL | Requerido; versión instalada no indicada |
-| PostgreSQL | Imagen `postgres:18-bookworm` | Contenedor activo y saludable en captura |
-| Node.js | >=22.15.0; guía recomienda 24 LTS | Requisito del proyecto; versión instalada no indicada |
-| npm | Gestor de paquetes de Node.js | Requerido; versión instalada no indicada |
-| Express | ^5.1.0 | Declarado en `package.json` |
-| pg | ^8.16.3 | Driver de PostgreSQL |
-| bcrypt | ^6.0.0 | Hash de contraseñas |
-| csv-parse | ^7.0.3 | Importación de catálogo |
-| HTML5, CSS y JavaScript | Interfaz sin React; HTML generado por Express | Código fuente |
-| systemd | Gestión del servicio `npcs` | Plantilla versionada |
-| UFW | Firewall de Ubuntu | Activo en captura |
-| Git / GitHub / GitHub Actions | Versionado, PR y CI | Configuración del repositorio |
-| curl, OpenSSL, ca-certificates | Verificación HTTP, generación de secretos y certificados de confianza | Paquetes previstos por la guía |
+| Herramienta o tecnología | Versión / función |
+|---|---|
+| VirtualBox | Hipervisor de la VM |
+| Ubuntu Server | 26.04.1 LTS (resolute) |
+| Nginx | 1.28.3 (Ubuntu) |
+| Docker Engine | 29.10.0, build `fdd4b8e` |
+| Docker Compose | Plugin para definir y operar PostgreSQL |
+| PostgreSQL | Imagen `postgres:18-bookworm` |
+| Node.js | >=22.15.0; se recomienda 24 LTS |
+| npm | Gestor de paquetes de Node.js |
+| Express | ^5.1.0 |
+| pg | ^8.16.3 · Driver de PostgreSQL |
+| bcrypt | ^6.0.0 · Hash de contraseñas |
+| csv-parse | ^7.0.3 · Importación de catálogo |
+| HTML5, CSS y JavaScript | Interfaz sin React; HTML generado por Express |
+| systemd | Gestión del servicio `npcs` |
+| UFW | Firewall de Ubuntu |
+| Git / GitHub / GitHub Actions | Versionado, PR y CI |
+| curl, OpenSSL, ca-certificates | Verificación HTTP, generación de secretos y certificados de confianza |
 
 No se requiere instalar PostgreSQL de forma nativa en Ubuntu, un framework frontend ni plugins del navegador. Icecat y las herramientas de importación de imágenes son opcionales.
 
@@ -67,7 +70,7 @@ No se requiere instalar PostgreSQL de forma nativa en Ubuntu, un framework front
 | `ss`, `ip`, `journalctl`, `systemctl` | Diagnóstico de puertos, red y servicios de Ubuntu. |
 | UFW y Docker Compose | Comprobación de reglas de firewall y publicación de puertos. |
 
-La lista incluye las herramientas mencionadas por el equipo y en las fuentes, no una afirmación de que cada una se haya ejecutado o instalado. No se proporcionaron versiones de las herramientas de evaluación. Nmap y Hydra se instalan en el equipo de pruebas, no son dependencias de la aplicación. `pgsql-brute` es un script NSE, no un servicio del servidor. No se requieren plugins de navegador para DevTools.
+Nmap y Hydra se ejecutan en el equipo de pruebas. `pgsql-brute` es un script NSE de Nmap. DevTools está integrado en el navegador.
 
 ## Ejecutar en local
 
@@ -92,7 +95,7 @@ Express usa `127.0.0.1:5000` por defecto. Compose publica PostgreSQL en `0.0.0.0
 - Vendedor local: `vendedor.prueba@npcs.test` / `VentaNPCs!2026`.
 - Administrador: el correo y el hash bcrypt se toman de `ADMIN_EMAIL` y `ADMIN_PASSWORD_HASH` en `.env`. Usa la contraseña asociada al hash. Guarda el hash entre comillas simples para que Compose trate sus signos de dólar como texto.
 
-Las credenciales anteriores de comprador y vendedor proceden del README original y corresponden a cuentas semilla; su funcionamiento con la base restaurada de la VM debe verificarse. El administrador real de laboratorio se define en el entorno privado. El correo y contraseña concretos de esa cuenta no fueron entregados; deben facilitarse al evaluador por un canal autorizado, sin publicar el `.env`. El workflow de CI utiliza un administrador independiente para pruebas automatizadas, no necesariamente el de la VM.
+Las cuentas de comprador y vendedor son cuentas semilla para instalaciones nuevas. Verificar su disponibilidad después de restaurar una base de datos. Las credenciales del administrador se gestionan mediante el entorno privado; las pruebas automatizadas de CI utilizan una cuenta independiente.
 
 | Cuenta técnica | Finalidad | Credencial |
 |---|---|---|
@@ -101,7 +104,7 @@ Las credenciales anteriores de comprador y vendedor proceden del README original
 | `readonly` | Demostración controlada de pérdida de confidencialidad | Cuenta de práctica; entregar su clave de laboratorio por el canal autorizado. |
 | SSH | Administración del servidor | Privada; acceso restringido por IP. |
 
-Nunca subir al repositorio contraseñas reales de `npcs`, `npcs_app`, administrador o SSH, ni valores reales de `SESSION_SECRET`, hashes, tokens o volcados. Los dos pares de comprador/vendedor anteriores son exclusivamente las cuentas ficticias que el README del proyecto documenta para la inicialización local.
+No versionar contraseñas, secretos de sesión, hashes, tokens ni volcados de datos. Las credenciales administrativas y de laboratorio se gestionan por un canal privado autorizado.
 
 El CSV original aporta 500 procesadores y 257 precios. Los 243 registros sin precio quedan como borradores y pueden publicarse desde el administrador asignando vendedor, precio y existencias. Cada producto publicado tiene un solo inventario en nPCs. El PoC usa precios de referencia y carga 10 unidades ficticias por cada pieza importada con precio. La migración conserva las cantidades ya registradas, incluidas las piezas agotadas.
 
@@ -159,7 +162,8 @@ proyecto-sed-npcs/
 │   ├── assets/
 │   ├── css/
 │   └── js/
-└── README.md
+├── README.md
+└── Playbook.md
 ```
 
 ```mermaid
@@ -178,37 +182,36 @@ flowchart LR
 
 ## Verificación
 
-Desde `backend`, ejecuta `npm run check`, `npm run test:integration` y `npm run test:commerce`. La prueba de integración espera los datos iniciales del CSV y la copia local de configuración de la migración. La suite de comercio usa un administrador temporal y elimina sus datos de prueba. El README original reporta comprobaciones del navegador entre 320 y 1920 px; las capturas no se incluyen en este ZIP.
+Desde `backend`, ejecutar `npm run check`, `npm run test:integration` y `npm run test:commerce`. La prueba de integración utiliza los datos iniciales del CSV y la configuración de migración. La suite de comercio utiliza un administrador temporal y elimina sus datos de prueba. Comprobar la interfaz en resoluciones entre 320 y 1920 px.
 
 La versión de laboratorio incluye **exactamente dos vulnerabilidades intencionales**: inyección SQL en la búsqueda y PostgreSQL expuesto en el puerto `55432`. El resto de la aplicación conserva consultas parametrizadas, escape de salida, CSRF, control de roles, límite de intentos de login y cabeceras de seguridad.
 
-
 ## Infraestructura y despliegue de la VM
 
-Basado en la guía de la PR #6, las plantillas versionadas y las capturas de la VM. La tabla diferencia la evidencia observada de la configuración documentada en el repositorio.
+La máquina virtual aloja Nginx, Express y PostgreSQL. Los parámetros de hardware y red se detallan a continuación.
 
-| Parámetro | Valor | Fuente |
-|---|---|---|
-| Nombre de la VM | Proyecto Seguridad nPCs | VirtualBox |
-| Hipervisor | VirtualBox | Captura |
-| Sistema operativo | Ubuntu 26.04.1 LTS (resolute) | `lsb_release -a` |
-| Memoria RAM | 4096 MB (4 GB) | VirtualBox |
-| Procesador | 1 vCPU, límite de procesamiento 100 % | VirtualBox |
-| Almacenamiento | VDI normal, 25 GB virtuales; 6.20 GB ocupados por el archivo VDI al momento de la captura | VirtualBox |
-| Controlador de almacenamiento | SATA, puerto 0 | VirtualBox |
-| Arranque | BIOS, UEFI desactivado | VirtualBox |
-| Red | Adaptador puente; DHCP según guía | Captura / guía |
-| Interfaz del host en la captura | Realtek RTL8821CE 802.11ac PCIe Adapter (Wi-Fi) | VirtualBox |
-| Tarjeta virtual | Intel PRO/1000 MT Desktop (82540EM) | VirtualBox |
-| Modo promiscuo / cable virtual | Denegar / conectado | VirtualBox |
-| Nginx | 1.28.3 (Ubuntu); HTTP 80 según plantilla | Captura / configuración versionada |
-| Express | `127.0.0.1:5000`, systemd (`npcs.service`) | Plantilla; estado real sin captura |
-| Usuario de servicio | `npcs-web` | Plantilla |
-| Directorio | `/opt/npcs` | Guía y unidad systemd |
-| Docker Engine | 29.10.0 (build `fdd4b8e`) | `docker --version` |
-| PostgreSQL | `postgres:18-bookworm`, `npcs-postgres`, saludable; 55432 → 5432 | `sudo docker ps` |
-| Persistencia | Volumen `npcs_pgdata` | `backend/compose.yaml` |
-| Firewall | UFW activo | `sudo ufw status verbose` |
+| Parámetro | Configuración |
+|---|---|
+| Nombre de la VM | Proyecto Seguridad nPCs |
+| Hipervisor | VirtualBox |
+| Sistema operativo | Ubuntu 26.04.1 LTS (resolute) |
+| Memoria RAM | 4096 MB (4 GB) |
+| Procesador | 1 vCPU, límite de procesamiento 100 % |
+| Almacenamiento | VDI normal, 25 GB virtuales; 6.20 GB ocupados por el archivo VDI en el host |
+| Controlador de almacenamiento | SATA, puerto 0 |
+| Arranque | BIOS, UEFI desactivado |
+| Red | Adaptador puente; DHCP previsto |
+| Interfaz del host | Realtek RTL8821CE 802.11ac PCIe Adapter (Wi-Fi) |
+| Tarjeta virtual | Intel PRO/1000 MT Desktop (82540EM) |
+| Modo promiscuo / cable virtual | Denegar / conectado |
+| Nginx | 1.28.3 (Ubuntu); HTTP 80 |
+| Express | `127.0.0.1:5000`, unidad `npcs.service` (configuración de despliegue) |
+| Usuario de servicio | `npcs-web` |
+| Directorio | `/opt/npcs` |
+| Docker Engine | 29.10.0 (build `fdd4b8e`) |
+| PostgreSQL | `postgres:18-bookworm`, `npcs-postgres`, saludable; 55432 → 5432 |
+| Persistencia | Volumen `npcs_pgdata` |
+| Firewall | UFW activo |
 
 ### Configuración efectiva de UFW
 
@@ -218,9 +221,9 @@ Basado en la guía de la PR #6, las plantillas versionadas y las capturas de la 
 | `22/tcp` (IPv4) | `192.168.1.7` | ALLOW IN |
 | `80/tcp` (IPv6) | Cualquiera | ALLOW IN |
 
-Políticas observadas: denegar entrada, permitir salida, denegar tráfico enrutado; registro activo en nivel bajo. No aparece una regla explícita para `55432/tcp`. Sin embargo, Docker muestra `0.0.0.0:55432->5432/tcp` y `[::]:55432->5432/tcp`. La publicación de puertos por Docker puede eludir las cadenas que normalmente aplica UFW. **La captura demuestra el enlace a todas las interfaces, no demuestra que otro equipo pueda llegar al puerto.** Verificar desde el segmento autorizado sin abrir reglas adicionales ni desactivar UFW.
+Políticas: denegar entrada, permitir salida y denegar tráfico enrutado; registro activo en nivel bajo. UFW no tiene una regla explícita para `55432/tcp`, pero Docker publica `0.0.0.0:55432->5432/tcp` y `[::]:55432->5432/tcp`. La publicación de puertos por Docker puede eludir las cadenas habituales de UFW. El enlace a todas las interfaces no garantiza conectividad remota: verificarla desde el segmento autorizado sin abrir reglas adicionales ni desactivar UFW.
 
-La captura muestra el adaptador puente sobre Wi-Fi, no Ethernet. Para la evaluación por cable RJ45 se debe seleccionar en VirtualBox la interfaz Ethernet física (o adaptador USB–Ethernet) conectada al segmento autorizado y comprobar DHCP y acceso HTTP. No se confirma que ese cambio ya se haya efectuado. Mantener aislada la VM.
+La interfaz puente configurada es Wi-Fi. Para operar por cable RJ45, seleccionar en VirtualBox la interfaz Ethernet física o el adaptador USB–Ethernet conectado al segmento autorizado. Verificar DHCP y acceso HTTP antes de iniciar las pruebas.
 
 ```mermaid
 flowchart LR
@@ -236,23 +239,21 @@ flowchart LR
 1. En VirtualBox, crear la VM `Proyecto Seguridad nPCs` de tipo Linux/Ubuntu de 64 bits y seleccionar la ISO correspondiente a Ubuntu Server.
 2. Asignar 4096 MB de RAM y 1 vCPU al 100 %, con BIOS (UEFI desactivado).
 3. Crear un disco VDI de 25 GB y conectarlo al controlador SATA. Los 6.20 GB observados son el tamaño del archivo VDI en el host, no una medida del espacio usado dentro de Ubuntu.
-4. Iniciar el instalador de Ubuntu, elegir el idioma, teclado, almacenamiento virtual y una cuenta administrativa; usar DHCP conforme a la guía. Completar instalación y retirar la ISO al reiniciar.
+4. Iniciar el instalador de Ubuntu, elegir el idioma, teclado, almacenamiento virtual y una cuenta administrativa; usar DHCP. Completar instalación y retirar la ISO al reiniciar.
 5. Preparar paquetes y dependencias en una red de instalación separada. Antes de las pruebas, conectar la VM al segmento aislado mediante adaptador puente sobre la interfaz Ethernet autorizada; modo promiscuo denegado y cable virtual conectado.
-6. Comprobar la versión con `lsb_release -a` y los recursos con `nproc`, `free -h` y `lsblk`. Los detalles de las pantallas del instalador original no están disponibles; estos pasos permiten reproducir la configuración observada.
+6. Comprobar la versión con `lsb_release -a` y los recursos con `nproc`, `free -h` y `lsblk`.
 
-### Guía de instalación y despliegue
+### Archivos de despliegue
 
-La fuente versionada de los pasos siguientes es [GUIA-DESPLIEGUE-UBUNTU.md](deploy/GUIA-DESPLIEGUE-UBUNTU.md). Las plantillas de [Nginx](deploy/nginx/npcs-hardened-http.conf) y [systemd](deploy/systemd/npcs.service) se mantienen en el repositorio. El respaldo mencionado se conserva fuera de Git y no está incluido en el ZIP.
+Archivos de configuración: [guía de despliegue](deploy/GUIA-DESPLIEGUE-UBUNTU.md), [sitio Nginx](deploy/nginx/npcs-hardened-http.conf) y [unidad systemd](deploy/systemd/npcs.service). Los respaldos se almacenan fuera de Git.
 
-### Despliegue y restauración de nPCs en Ubuntu Server
+### Despliegue y restauración en Ubuntu Server
 
-#### Propósito y alcance
+#### Alcance operativo
 
-Esta guía reúne la preparación de Ubuntu Server **26.04.1**, la configuración de Express, PostgreSQL 18, Nginx HTTP, el servicio systemd, la restauración de datos y las verificaciones del proyecto nPCs. Está basada en los archivos del repositorio `backend/` y `deploy/` de la rama de despliegue.
+Despliegue de nPCs sobre Ubuntu Server 26.04.1 con Express, PostgreSQL 18, Nginx HTTP y systemd.
 
-**Entorno permitido:** máquina virtual y segmento aislado autorizado por el docente, con datos y cuentas ficticios. El proyecto contiene dos vulnerabilidades deliberadas para el curso: inyección SQL en `GET /search` y publicación de PostgreSQL en `55432/tcp`. La segunda no se debe habilitar en una red pública, un hotspot ni la red general de la universidad. HTTP no cifra credenciales ni cookies: su uso se limita a esta práctica controlada y no es un despliegue seguro para producción.
-
-El PDF de definición del proyecto establece un ensayo de instalación de **30 minutos**. El plan de implementación cita Ubuntu Server 24.04 como sistema propuesto; la VM utilizada en este proyecto es **26.04.1**, de modo que esa diferencia debe ser aceptada para la evaluación.
+**Entorno de operación:** VM y segmento de red aislados, con datos ficticios. Las vulnerabilidades deliberadas son la inyección SQL en `GET /search` y la publicación de PostgreSQL en `55432/tcp`. No exponer el servicio a redes públicas. HTTP no cifra credenciales ni cookies; limitar su uso al laboratorio.
 
 #### Arquitectura y archivos
 
@@ -281,7 +282,7 @@ Las rutas indicadas suponen el repositorio en `/opt/npcs`. Si se instala en otra
 
 #### 1. Preparar el sistema
 
-Los comandos de instalación requieren conectividad de repositorios **antes de conectar la VM a la red de prácticas aislada**. Si la universidad no permite descargas durante el ensayo, instalar o preparar los paquetes e imágenes previamente siguiendo las condiciones autorizadas.
+Preparar los paquetes, dependencias e imágenes de contenedor antes de conectar la VM al segmento aislado de laboratorio.
 
 ```bash
 sudo apt update
@@ -424,7 +425,7 @@ sudo docker compose logs --tail=30 postgres
 
 Se espera que `postgres` aparezca en funcionamiento y con resultado de salud favorable. El volumen persistente está identificado como `npcs_pgdata`.
 
-En la **red aislada y autorizada**, la configuración del proyecto publica el puerto `55432` deliberadamente. Para ensayos sobre redes no autorizadas, cambia solamente en la copia local de `backend/compose.yaml` la publicación a `127.0.0.1:55432:5432` y recrea el contenedor sin eliminar el volumen:
+En la **red aislada y autorizada**, la configuración del proyecto publica el puerto `55432` deliberadamente. Para operar fuera del segmento de laboratorio, cambia solamente en la copia local de `backend/compose.yaml` la publicación a `127.0.0.1:55432:5432` y recrea el contenedor sin eliminar el volumen:
 
 ```bash
 sudo docker compose up -d --force-recreate --wait
@@ -538,9 +539,9 @@ Las tablas de factura existen después de una migración de comercio exitosa. Ve
 
 ##### 4.5. Rol de solo lectura para la práctica (puerto 55432)
 
-La sección 4.5 de la [guía de despliegue](deploy/GUIA-DESPLIEGUE-UBUNTU.md) incorpora el rol `readonly`, creado o actualizado **después** de restaurar o inicializar PostgreSQL. Su finalidad es demostrar que impedir modificaciones no impide la divulgación de datos cuando se concede acceso de lectura por la red. La cuenta administrativa `npcs` y la cuenta de aplicación `npcs_app` conservan claves privadas independientes.
+Crear o actualizar el rol `readonly` después de restaurar o inicializar PostgreSQL. El rol permite demostrar que los permisos de solo lectura protegen contra modificaciones, pero no garantizan la confidencialidad. Las cuentas `npcs` y `npcs_app` mantienen claves privadas independientes.
 
-| Configuración de la sección 4.5 | Efecto |
+| Configuración | Efecto |
 |---|---|
 | `LOGIN`, `NOSUPERUSER`, `NOCREATEDB`, `NOCREATEROLE`, `NOINHERIT`, `NOREPLICATION` | Rol de conexión, no administrador ni replicador. |
 | `REVOKE CREATE ON SCHEMA public FROM PUBLIC` | Restringe creación de objetos por permisos públicos. |
@@ -549,9 +550,9 @@ La sección 4.5 de la [guía de despliegue](deploy/GUIA-DESPLIEGUE-UBUNTU.md) in
 | `SELECT ON ALL TABLES IN SCHEMA public` | Permite leer las tablas existentes; esto es deliberadamente amplio en la práctica. |
 | `ALTER DEFAULT PRIVILEGES ... GRANT SELECT ON TABLES` | Aplica a las tablas futuras creadas por el rol que configura sus privilegios por defecto. |
 | `default_transaction_read_only = on` | Las transacciones comienzan en solo lectura; no sustituye las restricciones de privilegios. |
-| `statement_timeout = '5s'` | Límite temporal por sentencia para `readonly`; la guía también lo aplica a `npcs_app` cuando existe. |
+| `statement_timeout = '5s'` | Límite temporal por sentencia para `readonly`; también se aplica a `npcs_app` cuando existe. |
 
-Para reproducir el despliegue, el administrador debe seguir el procedimiento de aprovisionamiento de la sección 4.5 de la guía versionada, exclusivamente en la VM aislada y con base ficticia. No se reproduce aquí la clave de demostración ni se ejecutan órdenes destructivas. La prueba documenta la configuración de permisos y la capacidad de lectura sin modificar filas.
+Aprovisionar el rol mediante el procedimiento de la sección 4.5 de la [guía de despliegue](deploy/GUIA-DESPLIEGUE-UBUNTU.md), exclusivamente sobre una base ficticia en la VM aislada. Gestionar la clave de laboratorio fuera del repositorio.
 
 Comprobación local con el administrador del contenedor (no muestra hashes ni contraseñas):
 
@@ -569,7 +570,7 @@ SELECT has_table_privilege('readonly', 'public.producto', 'SELECT') AS lectura,
        has_table_privilege('readonly', 'public.producto', 'DELETE') AS borrado;
 ```
 
-Se espera lectura verdadera y privilegios de escritura falsos. Si aparecen permisos adicionales, detener la demostración y revisar roles, pertenencias, propiedad de objetos y permisos efectivos. La opción `default_transaction_read_only` por sí sola no constituye una barrera de autorización. La creación efectiva del rol y sus permisos no aparecen en las capturas suministradas; se sustentan en la guía y en el reporte del equipo, y deben validarse en la VM.
+Resultado esperado: permiso de lectura concedido y permisos de escritura denegados. Si aparecen permisos adicionales, revisar roles, pertenencias, propiedad de objetos y privilegios efectivos. `default_transaction_read_only` no sustituye las restricciones de autorización.
 
 #### 5. Instalar el servicio systemd de Express
 
@@ -683,7 +684,7 @@ Esta regla permite conexiones HTTP desde cualquier dirección que pueda alcanzar
 
 Se utiliza porque Ubuntu Server obtiene su dirección mediante DHCP y la subred puede cambiar al conectar la máquina virtual al laboratorio.
 
-**Consideración:** esta regla no restringe el acceso a una red específica. Por ello, la máquina virtual debe mantenerse exclusivamente en una red aislada y autorizada durante las pruebas. Si el docente proporciona una subred administrativa o de laboratorio, se puede reemplazar por una regla restringida a dicha subred.
+**Consideración:** la regla permite conexiones desde cualquier origen. Mantener la VM en una red aislada y autorizada. Si se dispone de una subred de laboratorio definida, restringir el acceso HTTP a ese segmento.
 
 No se requiere habilitar el puerto `443`, ya que el despliegue utiliza exclusivamente HTTP.
 
@@ -744,7 +745,7 @@ Esta exposición corresponde a la vulnerabilidad intencional a nivel de servidor
 
 **Advertencia:** Docker puede gestionar reglas de red que permiten acceder a puertos publicados sin pasar por las reglas normales de entrada de UFW. Por tanto, la política `deny incoming` no garantiza el bloqueo del puerto `55432`.
 
-La publicación de PostgreSQL solo debe mantenerse activa dentro del segmento aislado y autorizado del laboratorio. Para ensayos en redes no autorizadas, se debe restringir la publicación a `127.0.0.1:55432:5432`, como se explica en la sección 3 de esta guía.
+La publicación de PostgreSQL solo debe mantenerse activa dentro del segmento aislado y autorizado del laboratorio. Fuera del segmento de laboratorio, se debe restringir la publicación a `127.0.0.1:55432:5432`, como se explica en la sección 3 de esta guía.
 
 ###### 6.1.5. Activación del firewall
 
@@ -884,7 +885,7 @@ Esta configuración no garantiza el aislamiento del puerto de PostgreSQL publica
 
 #### 7. Red DHCP en VirtualBox y acceso desde Windows
 
-Para el ensayo universitario se utiliza **Adaptador puente (Bridged)** sobre la interfaz física que permita la red **aislada y autorizada** por el docente, y configuración DHCP en Ubuntu. No asignar una IP fija.
+Configurar VirtualBox en modo **Adaptador puente (Bridged)** sobre la interfaz física del segmento aislado y autorizado. Utilizar DHCP en Ubuntu, sin asignar una IP fija.
 
 ```bash
 ip -4 -br addr
@@ -920,7 +921,7 @@ Reiniciar Ubuntu desde la consola controlada:
 sudo reboot
 ```
 
-Repetir los comandos de estado, comprobar HTTP desde otra computadora autorizada y realizar una compra de demostración con factura e inventario actualizado. Comprobar que el volumen `npcs_pgdata` conserva los datos. El ensayo de 30 minutos empieza desde el estado inicial acordado con el docente.
+Repetir las comprobaciones de estado, verificar HTTP desde otra computadora autorizada y realizar una compra de prueba con factura e inventario actualizado. Comprobar que el volumen `npcs_pgdata` conserva los datos.
 
 La verificación funcional abarca inicio público, catálogo, autenticación, comprador con factura e historial, vendedor con inventario y administrador con CRUD. La prueba de seguridad de aplicación se ejecuta con datos sintéticos dentro de la VM aislada.
 
@@ -946,9 +947,9 @@ Estas pruebas pueden modificar registros temporales; ejecútalas solo sobre una 
 | No hay IP en modo puente | `ip -br link`, `networkctl status`, `netplan get` | Verificar interfaz física, cable virtual y DHCP |
 | El login no conserva sesión | `NODE_ENV`, cookies y `SESSION_SECRET` | Usar `development` únicamente en HTTP aislado y una clave estable |
 
-#### 10. Seguridad y evidencia verificable
+#### 10. Registro de operación y seguridad
 
-Mantener datos ficticios y limitar el alcance de red. Registrar fuera del repositorio privado de secretos: versiones observadas mediante `lsb_release -a`, `node --version`, `docker compose version` y `nginx -v`; salida de `nginx -t`; salud del contenedor; resultados de `db:upgrade`; conteos de tablas; evidencia del sitio abierto desde otro equipo; factura de demostración; y estado posterior al reinicio. Ocultar datos sensibles en capturas.
+Registrar las versiones de los componentes, validación de Nginx, salud del contenedor, resultados de la migración, conteos de tablas, conectividad HTTP, factura de prueba y estado posterior al reinicio. Conservar las evidencias sin contraseñas, hashes ni otros datos sensibles.
 
 Los comandos de esta guía indican **cómo verificar** el despliegue; no constituyen una afirmación de que se han ejecutado satisfactoriamente en una máquina concreta. Evitar exponer el puerto deliberado de PostgreSQL fuera de la red segregada del laboratorio y no publicar el respaldo `.dump` ni el `.env`.
 
@@ -987,7 +988,7 @@ El diagrama es conceptual, no un listado de todas las claves foráneas. Las defi
 
 ## Medidas de hardening y límites
 
-| Control | Implementación documentada |
+| Control | Implementación |
 |---|---|
 | Nginx | `server_tokens off`; 25 solicitudes/s por IP con ráfaga de 50; máximo 30 conexiones por IP; exceso 429 |
 | Métodos | GET, HEAD, POST; otros reciben 405 |
@@ -995,7 +996,7 @@ El diagrama es conceptual, no un listado de todas las claves foráneas. Las defi
 | Archivos ocultos | Nginx devuelve 404 |
 | Tiempos de espera | Cabeceras y cuerpo 10 s; keepalive 15 s; proxy connect 5 s; proxy read 30 s |
 | Backend | Loopback, usuario `npcs-web`, `NoNewPrivileges=true`, `PrivateTmp=true`, reinicio en fallo |
-| UFW | Activo; HTTP permitido y SSH restringido a una IP de administración (captura) |
+| UFW | Activo; HTTP permitido y SSH restringido a una IP de administración |
 | Contraseñas y sesiones | bcrypt; cookies firmadas HttpOnly y SameSite=Lax; rotación y revocación de sesión |
 | CSRF | Token `_csrf` en formularios POST |
 | XSS | Escape de salida y CSP; `nosniff` |
@@ -1003,20 +1004,20 @@ El diagrama es conceptual, no un listado de todas las claves foráneas. Las defi
 | Consultas SQL | Parametrización fuera de la búsqueda deliberadamente vulnerable |
 | Intentos de autenticación | Límites de login y registro definidos en la aplicación |
 
-Las medidas de Nginx y systemd se identificaron en archivos versionados; su aplicación efectiva debe verificarse con `nginx -T` y `systemctl cat npcs`. HTTP no cifra el tráfico. Las medidas no convierten esta VM deliberadamente vulnerable en un entorno apto para producción.
+Verificar la configuración efectiva de Nginx y systemd con `nginx -T` y `systemctl cat npcs`. HTTP no cifra el tráfico. Las medidas de endurecimiento no compensan las vulnerabilidades deliberadas ni hacen que la VM sea apta para producción.
 
 ## Vulnerabilidades intencionales: playbook de validación
 
-**Alcance:** Laboratorio 4, VM propia, red aislada autorizada por el docente y datos ficticios. No ejecutar pruebas de fuerza bruta contra sistemas externos, no modificar datos del equipo contrario fuera de la autorización, ni publicar credenciales, hashes o respaldos. Las dos vulnerabilidades se encuentran documentadas en el README de la revisión analizada. Los impactos de extracción descritos a continuación fueron comunicados por el equipo; no se aportaron capturas de extracción ni se ejecutaron ataques durante la redacción.
+**Alcance:** VM propia, segmento aislado y autorizado y datos ficticios. No realizar pruebas fuera del alcance autorizado ni publicar credenciales, hashes o respaldos.
 
-| ID | Nivel | Ubicación | Golpe sobre el sistema | Prioridad de remediación fuera del laboratorio |
+| ID | Clasificación | Ubicación | Impacto | Prioridad de remediación |
 |---|---|---|---|---|
 | VULN-01 | Aplicación / CWE-89 | `backend/server.js`, `GET /search` | Exposición de usuarios, correos y hashes de cuentas mediante la búsqueda pública; pérdida de confidencialidad. | Alta |
-| VULN-02 | Infraestructura / CWE-668 | `backend/compose.yaml`, puerto 55432; guía §4.5 | Acceso directo a PostgreSQL y exportación de tablas con `readonly`, sin pasar por la aplicación. | Alta |
+| VULN-02 | Infraestructura / CWE-668 | `backend/compose.yaml`, puerto 55432; rol `readonly` | Acceso directo a PostgreSQL y exportación de tablas sin pasar por la aplicación. | Alta |
 
 ### VULN-01 — Inyección SQL (CWE-89)
 
-**Ubicación e introducción.** `backend/server.js`, ruta `GET /search`, alrededor de las líneas 360–373. La variable `q` del buscador se convierte en texto, recorta a 90 caracteres y se interpola dentro de los patrones `ILIKE` de la consulta. La entrada del navegador puede alterar la interpretación de SQL porque no está vinculada como un parámetro. La ruta es pública y el código contiene un comentario explícito que identifica la vulnerabilidad. El marcador `$1` utilizado para una constante no parametriza `q`.
+**Ubicación y causa.** `backend/server.js`, ruta `GET /search`, alrededor de las líneas 360–373. La variable `q` del buscador se convierte en texto, recorta a 90 caracteres y se interpola dentro de los patrones `ILIKE` de la consulta. La entrada del navegador puede alterar la interpretación de SQL porque no está vinculada como un parámetro. La ruta es pública y el código contiene un comentario explícito que identifica la vulnerabilidad. El marcador `$1` utilizado para una constante no parametriza `q`.
 
 **Herramientas:** navegador, DevTools (Network), curl y registro del backend (`journalctl`).
 
@@ -1024,11 +1025,11 @@ Las medidas de Nginx y systemd se identificaron en archivos versionados; su apli
 
 1. Abrir el sitio de la VM propia y realizar una búsqueda normal de un componente existente; registrar estado HTTP y tarjetas de productos.
 2. Abrir DevTools, pestaña Network, y comprobar que el formulario envía `GET /search` con el parámetro `q`.
-3. Enviar una comilla simple como término de búsqueda en la misma VM. El código captura errores y muestra «Búsqueda no disponible» (HTTP 503 según el README); registrar solamente el estado, mensaje y una captura sin datos sensibles.
+3. Enviar una comilla simple como término de búsqueda en la misma VM. El código captura errores y muestra «Búsqueda no disponible» (HTTP 503); registrar solamente el estado, mensaje y una captura sin datos sensibles.
 4. Correlacionar el resultado con el fragmento de la consulta en el código y el registro local del servicio. La respuesta anómala acredita el tratamiento incorrecto de entrada, pero por sí sola no acredita extracción.
-5. Para documentar el golpe reportado, incorporar una captura del ensayo del equipo realizado con cuentas ficticias, mostrando la salida no prevista en el catálogo y ocultando correos, hashes y otros campos sensibles. No reutilizar datos de usuarios reales ni publicar la cadena de extracción de credenciales.
+5. Registrar la evidencia de la respuesta anómala y, cuando exista, del impacto sobre cuentas ficticias, ocultando correos, hashes y otros campos sensibles.
 
-**Impacto concreto reportado por el equipo.** La búsqueda se utilizó para devolver información de las tablas de cuentas, incluidas identidades de usuarios y hashes bcrypt. El README actualizado explica que las filas ajenas al catálogo pueden aparecer como tarjetas, con campos de cuentas en lugar de nombre, descripción y categoría. El mecanismo es una alteración de la estructura de una consulta de lectura, no una autenticación legítima. Esto supone divulgación de datos y exposición de material de autenticación, susceptible de intentos de recuperación de contraseñas fuera de línea. Los hashes no son contraseñas en texto plano. El alcance depende de los permisos efectivos de `npcs_app`, que por diseño dispone de acceso a tablas de aplicación, incluidas `cliente` y `tienda`.
+**Impacto.** El escenario de extracción reportado consiste en recuperar identidades de usuarios y hashes bcrypt de las tablas de cuentas mediante el buscador. Las filas ajenas al catálogo pueden renderizarse como tarjetas con campos de cuentas en lugar de nombre, descripción y categoría. Se altera una consulta de lectura sin autenticación legítima. El resultado es una pérdida de confidencialidad y exposición de material de autenticación, susceptible de intentos de recuperación de contraseñas fuera de línea. Los hashes no son contraseñas en texto plano. El alcance depende de los permisos efectivos de `npcs_app`, que tiene acceso a tablas de aplicación como `cliente` y `tienda`.
 
 ```mermaid
 flowchart LR
@@ -1039,19 +1040,19 @@ flowchart LR
   R --> I[Pérdida de confidencialidad: cuentas y hashes]
 ```
 
-**Límites:** el protocolo extendido dificulta el apilamiento de sentencias; no elimina la SQLi ni garantiza ausencia de otros efectos. No se afirma que se hayan obtenido privilegios de administración de PostgreSQL o ejecutado escrituras. El código demuestra la causa, el README describe la explotación y el equipo reporta el impacto; la evidencia de ejecución debe aportarse con campos sensibles cubiertos.
+**Límites:** el protocolo extendido dificulta el apilamiento de sentencias, pero no elimina la SQLi. La comprobación de entrada anómala no demuestra por sí sola extracción, escrituras ni privilegios administrativos.
 
 **Mitigación:** utilizar un patrón `%${q}%` como valor de un parámetro SQL (no interpolarlo en el texto de la sentencia), agrupar las condiciones `OR`, revisar el rol de mínimos privilegios y añadir pruebas de regresión. Deshabilitar cualquier comportamiento intencional de laboratorio antes de producción.
 
 ### VULN-02 — Exposición de PostgreSQL (CWE-668)
 
-**Ubicación e introducción.** En `backend/compose.yaml`, `services.postgres.ports` publica `55432:5432` sin restringir la dirección de enlace. La captura de `sudo docker ps` confirma la publicación para IPv4 e IPv6 y un contenedor saludable. La sección 4.5 de la guía añade `readonly` después de la restauración o inicialización, con permisos de lectura amplios y sin administración. El equipo mantiene separadas las credenciales de `npcs` y `npcs_app`.
+**Ubicación y causa.** `backend/compose.yaml`, `services.postgres.ports`, publica `55432:5432` en todas las interfaces IPv4 e IPv6. El rol `readonly` se configura después de restaurar o inicializar la base, con permisos amplios de lectura y sin administración. Las credenciales de `npcs` y `npcs_app` se gestionan por separado.
 
-**Herramientas:** Nmap (descubrimiento), `pgsql-brute` y Hydra (herramientas de evaluación de autenticación mencionadas por el equipo), `psql` (conexión y consultas), Docker Compose, UFW y `pg_isready`. No se aportó evidencia de ejecución de fuerza bruta y no se incluye una secuencia de intentos automatizados de contraseñas. Usar la cuenta de práctica autorizada para validar acceso, sin intentar recuperar claves de administración.
+**Herramientas:** Nmap (descubrimiento), `pgsql-brute` y Hydra (evaluación de autenticación), `psql` (conexión y consultas), Docker Compose, UFW y `pg_isready`. Utilizar exclusivamente la cuenta de práctica autorizada para validar el acceso.
 
 **Procedimiento de comprobación controlada.**
 
-1. En la VM, comprobar la publicación con `sudo docker ps`, `sudo ss -ltnp` y `sudo ufw status verbose`. La regla UFW para 55432 no aparece en la captura; la publicación gestionada por Docker no equivale a una regla de UFW ni garantiza por sí sola alcance remoto.
+1. En la VM, comprobar la publicación con `sudo docker ps`, `sudo ss -ltnp` y `sudo ufw status verbose`. La publicación de Docker no equivale a una regla de UFW ni garantiza conectividad remota.
 2. Desde el equipo autorizado, verificar la conectividad a la VM y detectar el puerto específico, sin escanear otros equipos. Sustituir `IP_DE_LA_VM` por la dirección asignada en el segmento de laboratorio.
 
    ```bash
@@ -1080,10 +1081,10 @@ flowchart LR
    \q
    ```
 
-   Registrar la existencia del CSV y el número de filas. Para evidenciar el golpe sobre la tabla `cliente` comunicado por el equipo, adjuntar una captura redactada del resultado del ensayo con datos ficticios, sin distribuir una copia de cuentas, contraseñas ni hashes. Las exportaciones de tablas completas pueden incluir esos campos y no deben subirse a GitHub.
+   Registrar la existencia del CSV y el número de filas. Para documentar el impacto sobre `cliente`, conservar evidencia redactada del ensayo con datos ficticios. No distribuir exportaciones de cuentas ni hashes.
 5. Verificar que el rol carece de permisos de escritura mediante la consulta de privilegios de la sección 4.5, sin ejecutar `DROP`, `DELETE`, `UPDATE` o `INSERT` contra los datos. Desconectar al terminar.
 
-**Impacto concreto reportado por el equipo.** El acceso remoto con `readonly` permite descargar datos de tablas en formato CSV mediante el cliente PostgreSQL (`\copy`); el equipo menciona concretamente la tabla `cliente`. El acceso elude Nginx y los controles de autorización de la interfaz web porque el cliente se comunica directamente con PostgreSQL. Aunque el rol no pueda modificar o borrar registros, sus permisos `SELECT` sobre las tablas públicas permiten extraer información. La pérdida de confidencialidad es el golpe principal; no es necesario afectar la integridad ni la disponibilidad para demostrarlo. El alcance real depende de conectividad, autenticación y privilegios efectivos. No se ha verificado independientemente el archivo CSV ni la extracción de tablas en la VM.
+**Impacto.** El escenario de extracción reportado consiste en descargar datos de tablas, incluida `cliente`, en formato CSV mediante `psql` y el rol `readonly`. La conexión directa a PostgreSQL elude Nginx y los controles de autorización de la interfaz web. Aunque el rol no pueda modificar ni borrar registros, los permisos `SELECT` sobre las tablas públicas permiten la divulgación de información. El impacto principal es la pérdida de confidencialidad; el alcance depende de la conectividad, la autenticación y los privilegios efectivos.
 
 ```mermaid
 flowchart LR
@@ -1095,53 +1096,36 @@ flowchart LR
   N[Nginx y controles de la aplicación] -.->|No intervienen| D
 ```
 
-**Mitigación:** limitar la publicación a `127.0.0.1:55432:5432` o una red interna apropiada, eliminar o revocar la cuenta de práctica cuando concluya el laboratorio, restringir el acceso de red, revisar los permisos y verificar desde otra máquina que el servicio ya no sea accesible. No desactivar UFW ni abrir el puerto adicional en una red general. Las medidas deben aplicarse después de la práctica o en una copia de producción, no alterar el escenario intencional durante la evaluación.
+**Mitigación:** limitar la publicación a `127.0.0.1:55432:5432` o una red interna apropiada, eliminar o revocar la cuenta de práctica cuando concluya el laboratorio, restringir el acceso de red, revisar los permisos y verificar desde otra máquina que el servicio ya no sea accesible. No desactivar UFW ni abrir el puerto adicional en una red general. Las medidas deben aplicarse después de la práctica o en una copia de producción, no alterar el escenario intencional durante las pruebas autorizadas.
 
-### Resumen de evidencias de seguridad
+### Validación y estado de evidencias
 
-| Elemento | Estado | Evidencia |
-|---|---|---|
-| SQLi en `/search` | Confirmada por inspección | `backend/server.js`, README de la revisión analizada. |
-| Extracción de usuarios y hashes | Reportada por el equipo | Pendiente captura redactada del ensayo; no se incluyen hashes ni cadenas de extracción. |
-| Publicación TCP 55432 | Observada | `backend/compose.yaml` y captura de Docker. |
-| Rol `readonly` y sus permisos | Documentados | Sección 4.5 de la guía; pendiente verificación efectiva de la VM. |
-| Descarga de tablas desde PostgreSQL | Reportada por el equipo | Pendiente captura redactada y recuento de filas del ensayo. |
-| Fuerza bruta | Herramientas identificadas | No hay registro de ejecución ni resultados facilitados. |
+| Comprobación | Estado |
+|---|---|
+| Inyección SQL en `/search` | Identificada en el código. |
+| Extracción de usuarios y hashes | Resultado reportado; evidencia de ejecución no adjunta. |
+| Publicación TCP 55432 | Verificada en la configuración del contenedor. |
+| Permisos efectivos de `readonly` | Requiere validación en la VM. |
+| Exportación de tablas | Resultado reportado; evidencia de ejecución no adjunta. |
+| Evaluación de autenticación | Sin registro de ejecución. |
 
 ## Flujo de trabajo en GitHub
 
-La rama `develop` contiene la implementación analizada y los archivos de despliegue incorporados en la actualización que el equipo identifica con la PR #6. La plantilla de PR y el workflow de CI están presentes en el ZIP. La rama `main` existe según la entrega anterior. `.github/pull_request_template.md` pide Issue, Criterio del proyecto, Cambios, Comprobación y Evidencia. `.github/workflows/ci.yml` ejecuta CI en push y pull request hacia develop y main: Ubuntu, Node 24, PostgreSQL 18, npm ci, inicialización, sintaxis, integración, comercio, seguridad y auditoría de dependencias.
+El proyecto utiliza `develop` para integración y `main` como rama principal. La plantilla `.github/pull_request_template.md` organiza las solicitudes de cambio en Issue, Criterio del proyecto, Cambios, Comprobación y Evidencia. El workflow `.github/workflows/ci.yml` ejecuta CI en push y pull request hacia `develop` y `main` con Ubuntu, Node 24 y PostgreSQL 18: instalación de dependencias, inicialización, sintaxis, integración, comercio, seguridad y auditoría de dependencias.
 
-Flujo para la documentación: actualizar `develop`, crear una rama `docs/playbook`, realizar un commit descriptivo, subir la rama, abrir una PR con base `develop`, revisar los controles de CI y solicitar aprobación. Integrar a `main` solo cuando el equipo lo acuerde. El ZIP no contiene historial Git, por lo que no se pueden acreditar autores ni revisiones individuales. Se puede consultar el historial del clon con `git log --graph --oneline --all` y `git branch -a`.
+Actualizar `develop`, crear una rama de trabajo, realizar commits descriptivos, publicar la rama y abrir una Pull Request hacia `develop`. Revisar CI y obtener aprobación antes de integrar. Promover a `main` según el flujo de trabajo del equipo.
 
 ```mermaid
 flowchart LR
-  D[develop actualizado] --> F[docs/playbook]
-  F --> C[Commit de README]
+  D[develop actualizado] --> F[Rama de trabajo]
+  F --> C[Commit de cambios]
   C --> PR[Pull Request a develop]
   PR --> R[Revisión y CI]
   R --> M[Merge a develop]
   M -.->|Cuando el equipo acuerde| A[main]
 ```
 
-El flujo de documentación anterior es el propuesto para esta entrega; no implica que la PR ya se haya creado o aprobado. La revisión de origen es `1a102e2f55e301087a3e59ca30aa33e11aad578b`.
-
-## Evidencias recibidas
-
-| Evidencia | Resultado observado |
-|---|---|
-| Captura de UFW | Activo; políticas y reglas detalladas en infraestructura |
-| Captura de terminal | Ubuntu 26.04.1 LTS, Nginx 1.28.3, Docker 29.10.0 |
-| `sudo docker ps` | PostgreSQL saludable; publicación en 55432 para IPv4 e IPv6 |
-| `docker ps` sin sudo | Permiso denegado para la cuenta de terminal observada; no generaliza a todos los usuarios |
-| VirtualBox: placa base | RAM 4096 MB; UEFI desactivado |
-| VirtualBox: procesador | 1 vCPU, límite 100 % |
-| VirtualBox: almacenamiento | VDI 25 GB virtuales, 6.20 GB de tamaño actual en host |
-| VirtualBox: red | Puente sobre interfaz Wi-Fi; cable virtual conectado; promiscuo denegado |
-
-Los resultados de las capturas se transcriben en este documento. Los archivos de imagen originales no están incluidos en este Markdown. Para adjuntarlos a GitHub, guardar copias revisadas y sin secretos en un directorio de evidencias y enlazarlas desde aquí.
-
-## Checklist de entrega (30 minutos)
+## Verificación operativa
 
 - [ ] VM inicia y tiene IP del segmento autorizado.
 - [ ] Ethernet RJ45 o adaptador USB Ethernet disponible.
@@ -1149,22 +1133,12 @@ Los resultados de las capturas se transcriben en este documento. Los archivos de
 - [ ] Acceso al sitio desde otro equipo.
 - [ ] Inicio de sesión de comprador, vendedor y administrador.
 - [ ] Compra ficticia, factura y actualización de stock comprobadas.
-- [ ] Ambas vulnerabilidades verificadas sin afectar otros equipos.
-- [x] Recursos de VM, UFW, versiones observadas y publicación Docker documentados a partir de capturas.
-- [ ] Evidencia de pruebas funcionales y de seguridad completada.
-- [ ] Snapshot de recuperación disponible.
+- [ ] Validación controlada de ambas vulnerabilidades y registro de evidencias.
+- [ ] Versiones de herramientas, configuración de red, firewall y publicación Docker verificadas.
+- [ ] Privilegios de `readonly`, conectividad y exportación de datos ficticios comprobados.
+- [ ] Respaldo privado y snapshot de recuperación disponibles.
+- [ ] Reinicio de la VM y persistencia de los datos comprobados.
 
-## Pendientes para la entrega definitiva
+## Consideraciones finales
 
-- Confirmar versiones instaladas de Node.js, npm y Docker Compose, y la versión de VirtualBox si se requiere.
-- Confirmar la IP asignada por DHCP y el puente Ethernet para la evaluación.
-- Validar la disponibilidad del respaldo privado y las cuentas de prueba en la base restaurada; entregar las credenciales ficticias del administrador mediante el canal autorizado.
-- Comprobar configuración efectiva de Nginx y systemd, inicio de servicios y sitio desde otro equipo.
-- Obtener evidencia redactada de la búsqueda normal, entrada anómala y extracción reportada; accesibilidad de PostgreSQL desde el segmento autorizado, privilegios efectivos de `readonly` y exportación de datos de laboratorio; factura, inventario y funcionamiento después de reiniciar.
-- Revisar el historial de colaboración y las PR en GitHub.
-
-Los comandos documentados son procedimientos reproducibles, no resultados de pruebas ejecutadas por quien redactó este playbook.
-
-## Conclusión
-
-nPCs combina una aplicación web de comercio académico, un backend Express, una base PostgreSQL en Docker y un proxy inverso Nginx en una VM Ubuntu. La configuración observada confirma los recursos de la VM, las reglas UFW y la publicación deliberada de PostgreSQL. Las dos vulnerabilidades identificadas se mantienen para el laboratorio autorizado; deben corregirse antes de cualquier uso fuera de ese entorno. El impacto reportado de ambas vulnerabilidades afecta la confidencialidad: la primera expone cuentas y hashes mediante la búsqueda; la segunda permite leer y exportar tablas directamente con un rol de solo lectura. La entrega técnica distingue los hechos verificados, los resultados reportados y las comprobaciones aún necesarias.
+nPCs integra una aplicación de comercio, un backend Express, PostgreSQL en Docker y Nginx sobre Ubuntu Server. El endurecimiento reduce la superficie de exposición, pero las vulnerabilidades deliberadas comprometen la confidencialidad de las cuentas y los datos. Antes de cualquier uso fuera del laboratorio, corregir la inyección SQL, restringir la publicación de PostgreSQL, revisar los privilegios y habilitar un transporte cifrado.
