@@ -291,6 +291,52 @@ SELECT COUNT(*) AS ofertas_con_existencias FROM tiendaxproducto WHERE stock > 0;
 
 Las tablas de factura existen después de una migración de comercio exitosa. Verificar catálogo, precios y stock con datos de la base usada, sin publicar cuentas o hashes. Salir con `\q`.
 
+### 4.5. Crear el rol de solo lectura para la práctica (puerto 55432)
+
+Para permitir demostrar extracción de datos en el puerto `55432` sin exponer las contraseñas de `npcs` ni `npcs_app` y sin riesgo de borrado (`DROP`/`DELETE`/`UPDATE`/`INSERT`), ejecutar el siguiente bloque idempotente en la VM **después** de restaurar o inicializar la base:
+
+```bash
+sudo docker exec -i npcs-postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'readonly') THEN
+    CREATE ROLE readonly LOGIN PASSWORD 'readonly'
+      NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
+  ELSE
+    ALTER ROLE readonly LOGIN PASSWORD 'readonly'
+      NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION;
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'npcs_app') THEN
+    ALTER ROLE npcs_app SET statement_timeout = '5s';
+  END IF;
+END
+$$;
+
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE TEMP ON DATABASE npcs FROM PUBLIC;
+
+GRANT CONNECT ON DATABASE npcs TO readonly;
+GRANT USAGE ON SCHEMA public TO readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO readonly;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO readonly;
+
+ALTER ROLE readonly SET default_transaction_read_only = on;
+ALTER ROLE readonly SET statement_timeout = '5s';
+SQL
+```
+
+Comprobar que `readonly` permite consultar tablas y rechaza escritura o borrado:
+
+```bash
+sudo docker exec -e PGPASSWORD=readonly npcs-postgres psql -U readonly -d npcs -c "SELECT count(*) FROM producto;"
+sudo docker exec -e PGPASSWORD=readonly npcs-postgres psql -U readonly -d npcs -c "DELETE FROM producto;"
+sudo docker exec -e PGPASSWORD=readonly npcs-postgres psql -U readonly -d npcs -c "DROP TABLE cliente;"
+```
+
+La primera consulta debe devolver el total de productos; las dos siguientes deben fallar con error de transacción de solo lectura o permisos insuficientes.
+
 ## 5. Instalar el servicio systemd de Express
 
 Crear el usuario restringido si aún no existe:

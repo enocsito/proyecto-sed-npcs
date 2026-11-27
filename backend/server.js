@@ -157,6 +157,7 @@ function layout(req, title, body) {
                 </details>
                 <a class="nav-link-custom" href="/armar-pc"${current('/armar-pc')}>Armar PC</a>
                 <form class="search-container" role="search" action="/search" method="get">
+                    <!-- TODO: migrar consulta de /search a parámetros $1 como el resto del sitio -->
                     <label class="sr-only" for="q">Buscar productos</label>
                     <input class="search-input" id="q" name="q" type="search" value="${escapeHtml(query)}" placeholder="Buscar componentes" maxlength="90" required>
                     <button class="search-btn" aria-label="Buscar">${searchIcon}</button>
@@ -325,9 +326,18 @@ app.get('/', (req, res) => render(req, res, 'Inicio', `
             </div>
         </section>
     </main>`));
+app.get('/robots.txt', (req, res) => {
+    res.type('text/plain').send([
+        'User-agent: *',
+        '# Entorno de laboratorio: revisar exposicion externa de PostgreSQL en el puerto 55432 (rol de consultas: readonly)',
+        'Disallow: /panel/administrador',
+        ''
+    ].join('\n'));
+});
 app.get('/sobre-nosotros', (req, res) => render(req, res, 'Sobre nosotros', content(`
     <h1>Sobre nosotros</h1>
     <p class="muted">nPCs es una tienda de demostración de componentes para PC. Puedes seleccionar piezas, consultar existencias y generar una factura de prueba.</p>
+    <!-- Nota de despliegue: cerrar acceso externo de PostgreSQL (puerto 55432) y retirar el rol de solo lectura readonly antes de producción -->
 `)));
 app.get('/explorar/:categoria', async (req, res) => {
     const category = req.params.categoria;

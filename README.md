@@ -96,6 +96,7 @@ La versión de laboratorio incluye **exactamente dos vulnerabilidades intenciona
 
 - **Ubicación:** `backend/server.js`, ruta `GET /search` (buscador del encabezado).
 - **Causa:** el parámetro `q` se concatena directamente dentro de la consulta SQL. Las demás consultas del proyecto usan parámetros (`$1` o `@nombre`).
+- **Pista de laboratorio:** comentario HTML en el formulario del buscador y respuesta `503` mencionando PostgreSQL al provocar un error de sintaxis.
 - **Dificultad:** media. El punto de entrada es público y el error de SQL confirma la inyección; la explotación requiere construir un `UNION` con el mismo número de columnas.
 
 Detección y explotación:
@@ -144,6 +145,7 @@ Detección y explotación:
 
 - **Ubicación:** `backend/compose.yaml`.
 - **Causa:** el mapeo `"55432:5432"` publica PostgreSQL en todas las interfaces de la VM. La aplicación solo necesita acceder por loopback, por lo que el puerto no debería estar disponible en la red.
+- **Pista de laboratorio:** `/robots.txt` y comentario HTML en `/sobre-nosotros`.
 - **Dificultad:** media. El puerto no es el estándar `5432`, así que un escaneo de los 1000 puertos más comunes puede no encontrarlo; un escaneo completo sí.
 
 Detección y explotación:
@@ -151,6 +153,7 @@ Detección y explotación:
 ```bash
 nmap -p- -sV <IP_VM>
 nmap -Pn -p 55432 -sV <IP_VM>
+nmap -Pn -p 55432 --script pgsql-brute <IP_VM>
 ```
 
 Resultado esperado:
@@ -159,16 +162,17 @@ Resultado esperado:
 55432/tcp open  postgresql  PostgreSQL 18.x
 ```
 
-Con las credenciales de laboratorio se puede abrir una sesión directa y listar las tablas:
+En la VM de laboratorio se mantiene el superusuario `npcs` y el rol de aplicación `npcs_app` con contraseñas largas y aleatorias distintas, y se habilita un rol adicional de **solo lectura** (`readonly`) para demostrar el acceso directo sin riesgo de alterar ni destruir la base de datos:
 
 ```bash
-psql "host=<IP_VM> port=55432 dbname=npcs user=npcs"
+psql "host=<IP_VM> port=55432 dbname=npcs user=readonly"
 \dt
 SELECT usuario, correo_electronico, contrasena FROM cliente;
 ```
 
-- **Impacto:** se elimina la capa de Nginx y la lógica de la aplicación; la base queda expuesta a fuerza bruta de credenciales, extracción masiva de datos y explotación de vulnerabilidades del motor PostgreSQL.
-- **Mitigación:** volver a `127.0.0.1:55432:5432`, no publicar el servicio en la red, mantener el puerto cerrado en el firewall de la VM y usar una red interna de Docker para la comunicación entre Express y PostgreSQL.
+- **Impacto:** se elimina la capa de Nginx y la lógica de la aplicación; la base queda expuesta a fuerza bruta de credenciales, extracción masiva de datos (por ejemplo con `SELECT` o `\copy`) y explotación de vulnerabilidades del motor PostgreSQL.
+- **Alcance controlado:** el rol `readonly` no es superusuario ni dueño de las tablas; únicamente dispone de `SELECT` con `default_transaction_read_only = on` y `statement_timeout = '5s'`, por lo que cualquier intento de `DROP`, `DELETE`, `UPDATE` o `INSERT` es rechazado por PostgreSQL.
+- **Mitigación:** volver a `127.0.0.1:55432:5432` en `backend/compose.yaml` (Docker gestiona reglas `iptables` al margen de `ufw`), eliminar el rol `readonly`, no publicar el servicio en la red y usar una red interna de Docker para la comunicación entre Express y PostgreSQL.
 
 ### Controles que evitan una tercera vulnerabilidad
 
